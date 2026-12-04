@@ -12,7 +12,7 @@ import {
   unitSettings,
 } from "../../drizzle/schema.pg";
 import { businessDateInSaoPaulo, businessTimeInSaoPaulo, isValidCalendarDate, shiftInSaoPaulo } from "../../shared/businessDate";
-import { calculateSaleLine, sumSaleLines } from "../../shared/productSales";
+import { adjustTrackedStock, calculateSaleLine, sumSaleLines } from "../../shared/productSales";
 import { managerProcedure, protectedProcedure, router } from "../_core/trpc";
 
 const MAX_INTEGER = 2_147_483_647;
@@ -37,6 +37,12 @@ function classify(differenceCents: number, toleranceCents: number) {
 
 function checkedTotal(value: number, message: string) {
   if (!Number.isSafeInteger(value) || value < 0 || value > MAX_INTEGER)
+    throw new TRPCError({ code: "BAD_REQUEST", message });
+  return value;
+}
+
+function checkedDifference(value: number, message: string) {
+  if (!Number.isSafeInteger(value) || Math.abs(value) > MAX_INTEGER)
     throw new TRPCError({ code: "BAD_REQUEST", message });
   return value;
 }
@@ -131,6 +137,8 @@ export const productsRouter = router({
     category: z.string().trim().max(120).nullable().optional(),
     specification: z.string().trim().max(240).nullable().optional(),
     priceCents: z.number().int().min(0).max(MAX_INTEGER),
+    stockQuantity: z.number().int().min(0).max(MAX_INTEGER).optional(),
+    stockReason: z.string().trim().min(5).max(1000).optional(),
     commissionMode: commissionModeSchema.default("none"),
     commissionValue: z.number().int().min(0).max(MAX_INTEGER).default(0),
   }).superRefine((input, issue) => {
@@ -162,10 +170,27 @@ export const productsRouter = router({
             eq(products.id, productId), eq(products.unitId, ctx.user.unitId)
           )).limit(1).for("update");
           if (!previous) throw new TRPCError({ code: "NOT_FOUND" });
-          await tx.update(products).set(values).where(eq(products.id, productId));
+          const stockQuantity = input.stockQuantity ?? previous.stockQuantity;
+          await tx.update(products).set({ ...values, stockQuantity }).where(eq(products.id, productId));
+          if (previous.stockQuantity !== stockQuantity) {
+            if (!input.stockReason)
+              throw new TRPCError({ code: "BAD_REQUEST", message: "Informe o motivo do ajuste de estoque (mínimo 5 caracteres)." });
+            await tx.insert(auditEvents).values({
+              unitId: ctx.user.unitId,
+              userId: ctx.user.id,
+              targetType: "product",
+              targetId: productId,
+              action: "product_stock_adjusted",
+              field: "stockQuantity",
+              beforeValue: previous.stockQuantity === null ? null : String(previous.stockQuantity),
+              afterValue: String(stockQuantity),
+              reason: input.stockReason,
+            });
+          }
         } else {
           const [created] = await tx.insert(products).values({
             ...values,
+            stockQuantity: input.stockQuantity ?? null,
             createdBy: ctx.user.id,
           }).returning({ id: products.id });
           productId = created.id;
@@ -177,8 +202,8 @@ export const productsRouter = router({
           targetId: productId,
           action: previous ? "product_updated" : "product_created",
           field: "catalog",
-          beforeValue: previous ? JSON.stringify({ barcode: previous.barcode, name: previous.name, priceCents: previous.priceCents, commissionMode: previous.commissionMode, commissionValue: previous.commissionValue }) : null,
-          afterValue: JSON.stringify(values),
+          beforeValue: previous ? JSON.stringify({ barcode: previous.barcode, name: previous.name, priceCents: previous.priceCents, stockQuantity: previous.stockQuantity, commissionMode: previous.commissionMode, commissionValue: previous.commissionValue }) : null,
+          afterValue: JSON.stringify({ ...values, stockQuantity: input.stockQuantity ?? previous?.stockQuantity ?? null }),
           reason: null,
         });
         const [saved] = await tx.select().from(products).where(eq(products.id, productId)).limit(1);
@@ -248,11 +273,14 @@ export const productsRouter = router({
 
   createSale: protectedProcedure.input(z.object({
     closureDate: dateSchema,
+    shift: shiftSchema.optional(),
     idempotencyKey: z.string().uuid(),
     items: z.array(z.object({ productId: positiveId, quantity: z.number().int().min(1).max(10_000) })).min(1).max(100),
   })).mutation(async ({ input, ctx }) => {
     if (input.closureDate !== businessDateInSaoPaulo())
       throw new TRPCError({ code: "BAD_REQUEST", message: "As vendas devem ser registradas na data operacional atual." });
+    if (ctx.user.role === "frentista" && input.shift)
+      throw new TRPCError({ code: "FORBIDDEN", message: "A seleção manual de turno está disponível somente para gerente e administrador." });
     const itemIds = input.items.map(item => item.productId);
     if (new Set(itemIds).size !== itemIds.length)
       throw new TRPCError({ code: "BAD_REQUEST", message: "Consolide as quantidades de cada produto antes de confirmar." });
@@ -269,7 +297,9 @@ export const productsRouter = router({
           )).limit(1);
         if (existingSale) return { ...existingSale, repeated: true };
 
-        const shift = shiftInSaoPaulo();
+        const shift = ctx.user.role === "frentista"
+          ? shiftInSaoPaulo()
+          : input.shift ?? shiftInSaoPaulo();
 
         const [employee] = await tx.select().from(employees).where(and(
           eq(employees.unitId, ctx.user.unitId),
@@ -302,7 +332,7 @@ export const productsRouter = router({
           eq(products.unitId, ctx.user.unitId),
           eq(products.active, true),
           or(...itemIds.map(id => eq(products.id, id)))!
-        )).for("share");
+        )).orderBy(asc(products.id)).for("update");
         if (catalog.length !== itemIds.length)
           throw new TRPCError({ code: "BAD_REQUEST", message: "Um ou mais produtos não estão ativos nesta unidade." });
         const [commissionSetting] = await tx.select({ value: unitSettings.settingValue }).from(unitSettings).where(and(
@@ -312,7 +342,14 @@ export const productsRouter = router({
         const commissionsEnabled = commissionSetting?.value === "true";
         const calculated = input.items.map(item => {
           const product = catalog.find(candidate => candidate.id === item.productId)!;
-          return { item, product, values: calculateSaleLine(product, item.quantity, commissionsEnabled) };
+          if (product.stockQuantity !== null && item.quantity > product.stockQuantity)
+            throw new TRPCError({ code: "BAD_REQUEST", message: `Estoque insuficiente de ${product.name}. Disponível: ${product.stockQuantity}.` });
+          return {
+            item,
+            product,
+            stockDebited: product.stockQuantity !== null,
+            values: calculateSaleLine(product, item.quantity, commissionsEnabled),
+          };
         });
         const totals = sumSaleLines(calculated.map(line => line.values));
         const [sale] = await tx.insert(productSales).values({
@@ -327,6 +364,22 @@ export const productsRouter = router({
           totalCents: totals.totalCents,
           commissionCents: totals.commissionCents,
         }).returning({ id: productSales.id, totalCents: productSales.totalCents, shift: productSales.shift });
+        for (const { item, product, stockDebited } of calculated) {
+          if (!stockDebited) continue;
+          const stockQuantity = adjustTrackedStock(product.stockQuantity, -item.quantity)!;
+          await tx.update(products).set({ stockQuantity, updatedAt: new Date() }).where(eq(products.id, product.id));
+          await tx.insert(auditEvents).values({
+            unitId: ctx.user.unitId,
+            userId: ctx.user.id,
+            targetType: "product",
+            targetId: product.id,
+            action: "product_stock_sale",
+            field: "stockQuantity",
+            beforeValue: String(product.stockQuantity),
+            afterValue: String(stockQuantity),
+            reason: `Baixa automática da venda #${sale.id}.`,
+          });
+        }
         await tx.insert(productSaleItems).values(calculated.map(({ item, product, values }) => ({
           saleId: sale.id,
           productId: product.id,
@@ -336,6 +389,7 @@ export const productsRouter = router({
           categorySnapshot: product.category,
           specificationSnapshot: product.specification,
           quantity: item.quantity,
+          stockDebited: product.stockQuantity !== null,
           unitPriceCents: product.priceCents,
           totalCents: values.totalCents,
           commissionMode: values.commissionMode,
@@ -346,8 +400,14 @@ export const productsRouter = router({
           const existingRows = await tx.select({ totalCents: productSales.totalCents }).from(productSales).where(and(
             eq(productSales.closureId, closure.id), isNull(productSales.canceledAt)
           ));
-          const productSalesCents = existingRows.reduce((sum, row) => sum + row.totalCents, 0);
-          const differenceCents = closure.receivedCents - closure.salesCents - productSalesCents;
+          const productSalesCents = checkedTotal(
+            existingRows.reduce((sum, row) => sum + row.totalCents, 0),
+            "O total de produtos do fechamento excede o limite permitido."
+          );
+          const differenceCents = checkedDifference(
+            closure.receivedCents - closure.salesCents - productSalesCents,
+            "A diferença do fechamento excede o limite permitido."
+          );
           await tx.update(closures).set({
             productSalesCents,
             differenceCents,
@@ -384,6 +444,134 @@ export const productsRouter = router({
     }
   }),
 
+  updateSaleQuantity: managerProcedure.input(z.object({
+    itemId: positiveId,
+    quantity: z.number().int().min(1).max(10_000),
+    reason: z.string().trim().min(5).max(1000),
+  })).mutation(async ({ input, ctx }) => {
+    return ctx.db.transaction(async tx => {
+      const [itemRef] = await tx.select({ saleId: productSaleItems.saleId })
+        .from(productSaleItems).where(eq(productSaleItems.id, input.itemId)).limit(1);
+      if (!itemRef) throw new TRPCError({ code: "NOT_FOUND" });
+      const [sale] = await tx.select().from(productSales).where(and(
+        eq(productSales.id, itemRef.saleId), eq(productSales.unitId, ctx.user.unitId)
+      )).limit(1).for("update");
+      if (!sale) throw new TRPCError({ code: "NOT_FOUND" });
+      if (sale.canceledAt) throw new TRPCError({ code: "CONFLICT", message: "Não é possível alterar uma venda cancelada." });
+      if (!sale.closureId)
+        throw new TRPCError({ code: "CONFLICT", message: "Esta venda ainda não está vinculada a um fechamento." });
+      const [closure] = await tx.select().from(closures).where(and(
+        eq(closures.id, sale.closureId), eq(closures.unitId, ctx.user.unitId)
+      )).limit(1).for("update");
+      if (!closure || closure.deletedAt || closure.status !== "aguardando_conferencia")
+        throw new TRPCError({ code: "CONFLICT", message: "A quantidade só pode ser corrigida enquanto o fechamento aguarda conferência." });
+      const [item] = await tx.select().from(productSaleItems).where(and(
+        eq(productSaleItems.id, input.itemId), eq(productSaleItems.saleId, sale.id)
+      )).limit(1).for("update");
+      if (!item) throw new TRPCError({ code: "NOT_FOUND" });
+      if (item.quantity === input.quantity)
+        return { success: true, changed: false, closureId: closure.id };
+
+      let line;
+      try {
+        line = calculateSaleLine({
+          priceCents: item.unitPriceCents,
+          commissionMode: item.commissionMode,
+          commissionValue: item.commissionValue,
+        }, input.quantity, true);
+      } catch (error) {
+        if (error instanceof RangeError)
+          throw new TRPCError({ code: "BAD_REQUEST", message: error.message });
+        throw error;
+      }
+
+      if (item.stockDebited) {
+        const [product] = await tx.select().from(products).where(and(
+          eq(products.id, item.productId), eq(products.unitId, ctx.user.unitId)
+        )).limit(1).for("update");
+        if (!product || product.stockQuantity === null)
+          throw new TRPCError({ code: "CONFLICT", message: "O estoque deste produto não está disponível para reconciliar a correção." });
+        let stockQuantity: number;
+        try {
+          stockQuantity = adjustTrackedStock(product.stockQuantity, item.quantity - input.quantity)!;
+        } catch (error) {
+          if (error instanceof RangeError)
+            throw new TRPCError({ code: "BAD_REQUEST", message: error.message.includes("insuficiente")
+              ? `Estoque insuficiente de ${product.name}. Disponível: ${product.stockQuantity}.`
+              : error.message });
+          throw error;
+        }
+        await tx.update(products).set({ stockQuantity, updatedAt: new Date() }).where(eq(products.id, product.id));
+        await tx.insert(auditEvents).values({
+          unitId: ctx.user.unitId,
+          userId: ctx.user.id,
+          targetType: "product",
+          targetId: product.id,
+          action: "product_stock_sale_corrected",
+          field: "stockQuantity",
+          beforeValue: String(product.stockQuantity),
+          afterValue: String(stockQuantity),
+          reason: `Correção da quantidade do item #${item.id}: ${input.reason}`,
+        });
+      }
+
+      await tx.update(productSaleItems).set({
+        quantity: input.quantity,
+        totalCents: line.totalCents,
+        commissionCents: line.commissionCents,
+      }).where(eq(productSaleItems.id, item.id));
+      const saleItems = await tx.select({
+        totalCents: productSaleItems.totalCents,
+        commissionCents: productSaleItems.commissionCents,
+      }).from(productSaleItems).where(eq(productSaleItems.saleId, sale.id));
+      const saleTotalCents = checkedTotal(
+        saleItems.reduce((sum, row) => sum + row.totalCents, 0),
+        "O total da venda excede o limite permitido."
+      );
+      const saleCommissionCents = checkedTotal(
+        saleItems.reduce((sum, row) => sum + row.commissionCents, 0),
+        "A comissão excede o limite permitido."
+      );
+      await tx.update(productSales).set({
+        totalCents: saleTotalCents,
+        commissionCents: saleCommissionCents,
+      }).where(eq(productSales.id, sale.id));
+
+      const closureSales = await tx.select({ totalCents: productSales.totalCents })
+        .from(productSales).where(and(
+          eq(productSales.closureId, closure.id), isNull(productSales.canceledAt)
+        ));
+      const productSalesCents = checkedTotal(
+        closureSales.reduce((sum, row) => sum + row.totalCents, 0),
+        "O total de produtos do fechamento excede o limite permitido."
+      );
+      const differenceCents = checkedDifference(
+        closure.receivedCents - closure.salesCents - productSalesCents,
+        "A diferença do fechamento excede o limite permitido."
+      );
+      const now = new Date();
+      await tx.update(closures).set({
+        productSalesCents,
+        differenceCents,
+        result: classify(differenceCents, closure.toleranceCents),
+        revision: closure.revision + 1,
+        updatedAt: now,
+      }).where(eq(closures.id, closure.id));
+      await tx.insert(auditEvents).values({
+        unitId: ctx.user.unitId,
+        userId: ctx.user.id,
+        targetType: "productSaleItem",
+        targetId: item.id,
+        action: "product_sale_quantity_adjusted",
+        field: "quantity",
+        beforeValue: String(item.quantity),
+        afterValue: String(input.quantity),
+        reason: input.reason,
+      });
+      return { success: true, changed: true, closureId: closure.id, productSalesCents };
+    });
+  }),
+
   cancel: managerProcedure.input(z.object({ id: positiveId, reason: z.string().trim().min(5).max(1000) }))
     .mutation(async ({ input, ctx }) => {
       await ctx.db.transaction(async tx => {
@@ -392,24 +580,60 @@ export const productsRouter = router({
         )).limit(1).for("update");
         if (!sale) throw new TRPCError({ code: "NOT_FOUND" });
         if (sale.canceledAt) throw new TRPCError({ code: "CONFLICT", message: "Esta venda já foi cancelada." });
+        const [closure] = sale.closureId ? await tx.select().from(closures).where(and(
+          eq(closures.id, sale.closureId), eq(closures.unitId, ctx.user.unitId)
+        )).limit(1).for("update") : [];
+        const saleItems = await tx.select().from(productSaleItems)
+          .where(eq(productSaleItems.saleId, sale.id));
+        for (const item of saleItems) {
+          if (!item.stockDebited) continue;
+          const [product] = await tx.select().from(products).where(and(
+            eq(products.id, item.productId), eq(products.unitId, ctx.user.unitId)
+          )).limit(1).for("update");
+          if (!product || product.stockQuantity === null)
+            throw new TRPCError({ code: "CONFLICT", message: "O estoque deste produto não está disponível para concluir o cancelamento." });
+          let stockQuantity: number;
+          try {
+            stockQuantity = adjustTrackedStock(product.stockQuantity, item.quantity)!;
+          } catch (error) {
+            if (error instanceof RangeError)
+              throw new TRPCError({ code: "BAD_REQUEST", message: error.message });
+            throw error;
+          }
+          await tx.update(products).set({ stockQuantity, updatedAt: new Date() }).where(eq(products.id, product.id));
+          await tx.insert(auditEvents).values({
+            unitId: ctx.user.unitId,
+            userId: ctx.user.id,
+            targetType: "product",
+            targetId: product.id,
+            action: "product_stock_sale_canceled",
+            field: "stockQuantity",
+            beforeValue: String(product.stockQuantity),
+            afterValue: String(stockQuantity),
+            reason: `Estorno da venda #${sale.id}: ${input.reason}`,
+          });
+        }
         const now = new Date();
         await tx.update(productSales).set({ canceledAt: now, canceledBy: ctx.user.id, cancelReason: input.reason }).where(eq(productSales.id, sale.id));
-        if (sale.closureId) {
-          const [closure] = await tx.select().from(closures).where(eq(closures.id, sale.closureId)).limit(1).for("update");
-          if (closure) {
-            const otherSales = await tx.select({ totalCents: productSales.totalCents }).from(productSales).where(and(
-              eq(productSales.closureId, closure.id), isNull(productSales.canceledAt)
-            ));
-            const productSalesCents = otherSales.reduce((sum, row) => sum + row.totalCents, 0);
-            const differenceCents = closure.receivedCents - closure.salesCents - productSalesCents;
-            await tx.update(closures).set({
-              productSalesCents,
-              differenceCents,
-              result: classify(differenceCents, closure.toleranceCents),
-              revision: closure.revision + 1,
-              updatedAt: now,
-            }).where(eq(closures.id, closure.id));
-          }
+        if (closure) {
+          const otherSales = await tx.select({ totalCents: productSales.totalCents }).from(productSales).where(and(
+            eq(productSales.closureId, closure.id), isNull(productSales.canceledAt)
+          ));
+          const productSalesCents = checkedTotal(
+            otherSales.reduce((sum, row) => sum + row.totalCents, 0),
+            "O total de produtos do fechamento excede o limite permitido."
+          );
+          const differenceCents = checkedDifference(
+            closure.receivedCents - closure.salesCents - productSalesCents,
+            "A diferença do fechamento excede o limite permitido."
+          );
+          await tx.update(closures).set({
+            productSalesCents,
+            differenceCents,
+            result: classify(differenceCents, closure.toleranceCents),
+            revision: closure.revision + 1,
+            updatedAt: now,
+          }).where(eq(closures.id, closure.id));
         }
         await tx.insert(auditEvents).values({
           unitId: ctx.user.unitId,

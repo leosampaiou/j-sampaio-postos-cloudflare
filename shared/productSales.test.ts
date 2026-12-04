@@ -1,11 +1,24 @@
 import { describe, expect, it } from "vitest";
 import {
+  adjustTrackedStock,
   calculateSaleLine,
   expectedClosureSalesCents,
   sumSaleLines,
 } from "./productSales";
 
 describe("product sale snapshots", () => {
+  it("adjusts tracked stock for sales, corrections and cancellations", () => {
+    expect(adjustTrackedStock(8, -3)).toBe(5);
+    expect(adjustTrackedStock(5, 2)).toBe(7);
+    expect(adjustTrackedStock(null, -100)).toBeNull();
+  });
+
+  it("rejects insufficient stock, invalid quantities and overflow", () => {
+    expect(() => adjustTrackedStock(2, -3)).toThrow("Estoque insuficiente");
+    expect(() => adjustTrackedStock(-1, 1)).toThrow(RangeError);
+    expect(() => adjustTrackedStock(2_147_483_647, 1)).toThrow(RangeError);
+  });
+
   it("calculates unit-price totals and fixed commission per unit", () => {
     expect(
       calculateSaleLine(

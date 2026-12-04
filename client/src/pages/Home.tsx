@@ -2562,6 +2562,23 @@ function HistoryPage({ user }: { user: User }) {
     undefined,
     { enabled: user.role !== "frentista" }
   );
+  const updateProductQuantity = trpc.products.updateSaleQuantity.useMutation({
+    onSuccess: async result => {
+      await Promise.all([
+        query.refetch(),
+        detail.refetch(),
+        utils.products.slot.invalidate(),
+        utils.products.report.invalidate(),
+        utils.closures.list.invalidate(),
+        utils.closures.listPage.invalidate(),
+        utils.inventory.dashboard.invalidate(),
+        utils.analytics.dashboard.invalidate(),
+      ]);
+      if (result.changed)
+        toast.success("Quantidade atualizada; estoque e totais do fechamento recalculados e auditados.");
+    },
+    onError: error => toast.error(error.message),
+  });
   const confirm = trpc.closures.confirm.useMutation({
     onSuccess: async () => {
       await Promise.all([
@@ -2699,6 +2716,8 @@ function HistoryPage({ user }: { user: User }) {
           onConfirm={user.role !== "frentista" ? confirmClosure : undefined}
           confirmBusy={confirm.isPending}
           participantOptions={participantOptions.data ?? []}
+          onUpdateProductSale={user.role !== "frentista" ? input => updateProductQuantity.mutate(input) : undefined}
+          productQuantityBusy={updateProductQuantity.isPending}
           onReopen={
             user.role === "administrador"
               ? () => {
@@ -2747,6 +2766,8 @@ function DetailModal({
   retry,
   onClose,
   onConfirm,
+  onUpdateProductSale,
+  productQuantityBusy = false,
   confirmBusy = false,
   participantOptions = [],
   onReopen,
@@ -2763,6 +2784,8 @@ function DetailModal({
   retry?: () => unknown;
   onClose: () => void;
   onConfirm?: (participants: ConfirmedParticipant[]) => void;
+  onUpdateProductSale?: (input: { itemId: number; quantity: number; reason: string }) => void;
+  productQuantityBusy?: boolean;
   confirmBusy?: boolean;
   participantOptions?: ParticipantOption[];
   onReopen?: () => void;
@@ -2779,6 +2802,7 @@ function DetailModal({
   >(null);
   const [archiveReason, setArchiveReason] = useState("");
   const [archiveConfirmation, setArchiveConfirmation] = useState("");
+  const [productQuantityDrafts, setProductQuantityDrafts] = useState<Record<number, string>>({});
   const [participants, setParticipants] = useState<
     Array<{ employeeId: number; sharePercent: string }>
   >([]);
@@ -2794,7 +2818,8 @@ function DetailModal({
     );
     setNewParticipantId("");
     setRateioReviewed(false);
-  }, [closure?.id, closure?.participants]);
+    setProductQuantityDrafts({});
+  }, [closure?.id, closure?.participants, closure?.revision]);
   const allocationTotal = participants.reduce(
     (sum, person) => sum + (Number(person.sharePercent) || 0),
     0
@@ -2860,6 +2885,9 @@ function DetailModal({
       }))
     );
   };
+  const canEditProductQuantities = Boolean(
+    onUpdateProductSale && closure?.status === "aguardando_conferencia"
+  );
   return (
     <>
       <div className="modal-backdrop" onClick={onClose}>
@@ -2954,6 +2982,11 @@ function DetailModal({
                     <strong>Produtos vendidos</strong>
                     <b>{brl(closure.productSalesCents ?? 0)}</b>
                   </div>
+                  {canEditProductQuantities && (
+                    <p className="product-detail-review-note">
+                      Confira as quantidades. Ajustes recalculam valores e estoque e ficam registrados na auditoria.
+                    </p>
+                  )}
                   {closure.productSales?.length ? (
                     <div className="table-scroll" role="region" aria-label="Itens vendidos no turno" tabIndex={0}>
                       <table className="data-table">
@@ -2965,19 +2998,67 @@ function DetailModal({
                             <th>Preço aplicado</th>
                             <th>Total</th>
                             <th>Vendedor</th>
+                            {canEditProductQuantities && <th>Ajustar</th>}
                           </tr>
                         </thead>
                         <tbody>
-                          {closure.productSales.map((entry: any, index: number) => (
-                            <tr key={`${entry.id}-${entry.item.id}-${index}`} className={entry.canceledAt ? "product-sale-canceled" : ""}>
-                              <td>{entry.item.nameSnapshot}{entry.canceledAt && <small>Venda cancelada</small>}</td>
-                              <td>{entry.item.barcodeSnapshot}</td>
-                              <td>{entry.item.quantity}</td>
-                              <td>{brl(entry.item.unitPriceCents)}</td>
-                              <td>{brl(entry.item.totalCents)}</td>
-                              <td>{entry.sellerName ?? "—"}</td>
-                            </tr>
-                          ))}
+                          {closure.productSales.map((entry: any, index: number) => {
+                            const canEditEntry = canEditProductQuantities && !entry.canceledAt;
+                            const quantityText = productQuantityDrafts[entry.item.id] ?? String(entry.item.quantity);
+                            const quantity = Number(quantityText);
+                            return (
+                              <tr key={`${entry.id}-${entry.item.id}-${index}`} className={entry.canceledAt ? "product-sale-canceled" : ""}>
+                                <td>{entry.item.nameSnapshot}{entry.canceledAt && <small>Venda cancelada</small>}</td>
+                                <td>{entry.item.barcodeSnapshot}</td>
+                                <td>
+                                  {canEditEntry ? (
+                                    <Input
+                                      className="product-quantity-edit"
+                                      type="number"
+                                      inputMode="numeric"
+                                      min="1"
+                                      max="10000"
+                                      step="1"
+                                      value={quantityText}
+                                      aria-label={`Quantidade vendida de ${entry.item.nameSnapshot}`}
+                                      disabled={productQuantityBusy}
+                                      onChange={event => setProductQuantityDrafts(current => ({ ...current, [entry.item.id]: event.target.value }))}
+                                    />
+                                  ) : entry.item.quantity}
+                                </td>
+                                <td>{brl(entry.item.unitPriceCents)}</td>
+                                <td>{brl(entry.item.totalCents)}</td>
+                                <td>{entry.sellerName ?? "—"}</td>
+                                {canEditProductQuantities && (
+                                  <td>
+                                    {canEditEntry && (
+                                      <Button
+                                        type="button"
+                                        size="sm"
+                                        variant="outline"
+                                        disabled={productQuantityBusy || !Number.isSafeInteger(quantity) || quantity < 1 || quantity > 10_000 || quantity === entry.item.quantity}
+                                        onClick={() => {
+                                          if (!Number.isSafeInteger(quantity) || quantity < 1 || quantity > 10_000) {
+                                            toast.error("Informe uma quantidade inteira entre 1 e 10.000.");
+                                            return;
+                                          }
+                                          const reason = window.prompt(`Motivo obrigatório para corrigir a quantidade de ${entry.item.nameSnapshot} (mínimo 5 caracteres):`);
+                                          if (reason === null) return;
+                                          if (reason.trim().length < 5) {
+                                            toast.error("O motivo deve ter pelo menos 5 caracteres.");
+                                            return;
+                                          }
+                                          onUpdateProductSale?.({ itemId: entry.item.id, quantity, reason: reason.trim() });
+                                        }}
+                                      >
+                                        Salvar
+                                      </Button>
+                                    )}
+                                  </td>
+                                )}
+                              </tr>
+                            );
+                          })}
                         </tbody>
                       </table>
                     </div>

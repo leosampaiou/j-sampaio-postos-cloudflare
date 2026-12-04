@@ -67,6 +67,20 @@
 .sale-shift-chip > svg {
   flex: none;
 }
+.sale-shift-select {
+  min-width: 112px;
+  min-height: 40px;
+  padding: 0 30px 0 10px;
+  border: 1px solid #d8e0eb;
+  border-radius: 9px;
+  background: #fff;
+  color: #253750;
+  font-size: 0.8125rem;
+  font-weight: 700;
+}
+.sale-shift-select:disabled {
+  opacity: 0.65;
+}
 .sale-shift-chip strong {
   color: #226d4c;
 }
@@ -611,8 +625,45 @@
 .sale-flow-card .scanner-preview {
   margin-top: 10px;
 }
+.product-management-workspace .product-form {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 14px;
+  margin-top: 18px;
+  padding: 18px;
+  border: 1px solid #e7ebf2;
+  border-radius: 13px;
+  background: #fafbfd;
+}
+.product-management-workspace .product-form > .field {
+  min-width: 0;
+}
+.product-management-workspace .product-form .field > small {
+  color: #718096;
+  font-size: 0.75rem;
+  line-height: 1.4;
+}
+.product-management-workspace .product-stock-reason,
+.product-management-workspace .product-form-actions {
+  grid-column: 1 / -1;
+}
+.product-management-workspace .product-form-actions,
+.product-management-workspace .product-row-actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+}
+.product-management-workspace .product-filter {
+  max-width: 440px;
+  margin: 20px 0 14px;
+}
+.sale-flow-card .product-search-results > button > span > small {
+  overflow-wrap: anywhere;
+}
 .sale-flow-card button:focus-visible,
-.sale-flow-card input:focus-visible {
+.sale-flow-card input:focus-visible,
+.sale-flow-card select:focus-visible {
   outline: 3px solid #a8bfeb;
   outline-offset: 2px;
 }
@@ -666,6 +717,15 @@
   .sale-remove-item {
     width: 34px;
     height: 34px;
+  }
+  .product-management-workspace .product-form {
+    grid-template-columns: 1fr;
+    gap: 12px;
+    padding: 14px;
+  }
+  .product-management-workspace .product-stock-reason,
+  .product-management-workspace .product-form-actions {
+    grid-column: auto;
   }
 }
 @media (max-width: 420px) {

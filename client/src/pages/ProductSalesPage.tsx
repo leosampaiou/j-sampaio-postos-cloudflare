@@ -13,7 +13,7 @@ import { Barcode, Camera, CameraOff, Check, CheckCircle2, CircleAlert, Clock3, M
 type User = { id: number; fullName: string; role: "frentista" | "gerente" | "administrador" };
 type Product = {
   id: number; barcode: string; name: string; brand: string | null; category: string | null;
-  specification: string | null; priceCents: number; active: boolean;
+  specification: string | null; priceCents: number; stockQuantity: number | null; active: boolean;
   commissionMode?: "none" | "percent" | "fixed"; commissionValue?: number;
 };
 type CartLine = { product: Product; quantity: number };
@@ -82,6 +82,7 @@ function BarcodeScanner({ onCode, disabled = false, compact = false }: { onCode:
 
 function SaleRegister({ user }: { user: User }) {
   const utils = trpc.useUtils();
+  const [selectedShift, setSelectedShift] = useState<(typeof shiftOptions)[number]["value"] | null>(null);
   const [search, setSearch] = useState("");
   const [cart, setCart] = useState<CartLine[]>([]);
   const [addedNotice, setAddedNotice] = useState("");
@@ -166,7 +167,16 @@ function SaleRegister({ user }: { user: User }) {
   );
   const itemCount = cart.reduce((sum, line) => sum + line.quantity, 0);
   const addProduct = (product: Product) => {
-    const alreadyAdded = cart.some(line => line.product.id === product.id);
+    const existing = cart.find(line => line.product.id === product.id);
+    if (product.stockQuantity === 0) {
+      toast.error(`${product.name} está sem estoque.`);
+      return;
+    }
+    if (product.stockQuantity !== null && existing && existing.quantity >= product.stockQuantity) {
+      toast.error(`Estoque insuficiente de ${product.name}. Disponível: ${product.stockQuantity}.`);
+      return;
+    }
+    const alreadyAdded = Boolean(existing);
     setCart(current => {
       const existing = current.find(line => line.product.id === product.id);
       return existing
@@ -218,6 +228,7 @@ function SaleRegister({ user }: { user: User }) {
     setReceipt(null);
     sale.mutate({
       closureDate: currentShift.data.date,
+      shift: user.role === "frentista" ? undefined : selectedShift ?? currentShift.data.shift,
       idempotencyKey: key.current,
       items: cart.map(line => ({
         productId: line.product.id,
@@ -233,7 +244,10 @@ function SaleRegister({ user }: { user: User }) {
     .map(part => part[0] ?? "")
     .join("")
     .toLocaleUpperCase("pt-BR");
-  const shiftLabel = shiftOptions.find(item => item.value === currentShift.data?.shift)?.label;
+  const activeShift = user.role === "frentista"
+    ? currentShift.data?.shift
+    : selectedShift ?? currentShift.data?.shift;
+  const shiftLabel = shiftOptions.find(item => item.value === activeShift)?.label;
   const shiftDate = currentShift.data?.date
     ? new Date(`${currentShift.data.date}T12:00:00`).toLocaleDateString("pt-BR")
     : "";
@@ -293,16 +307,27 @@ function SaleRegister({ user }: { user: User }) {
                 <strong>{user.fullName}</strong>
               </span>
             </div>
-            <div className={`sale-shift-chip ${currentShift.data?.shift === "manha" ? "morning" : "night"}`} role="status" aria-live="polite">
+            <div className={`sale-shift-chip ${activeShift === "manha" ? "morning" : "night"}`}>
               <Clock3 size={19} />
               <span>
-                <strong>{shiftLabel ?? (currentShift.isError ? "Turno indisponível" : "Identificando turno…")}</strong>
+                <strong>{user.role === "frentista" ? shiftLabel ?? (currentShift.isError ? "Turno indisponível" : "Identificando turno…") : "Turno da venda"}</strong>
                 <small>
                   {currentShift.data
                     ? `${shiftDate} · ${currentShift.data.time} · São Paulo`
                     : "Horário oficial"}
                 </small>
               </span>
+              {user.role !== "frentista" && (
+                <select
+                  className="sale-shift-select"
+                  aria-label="Escolher turno da venda"
+                  value={selectedShift ?? currentShift.data?.shift ?? ""}
+                  disabled={sale.isPending || confirmationUncertain || !currentShift.data}
+                  onChange={event => setSelectedShift(event.target.value as (typeof shiftOptions)[number]["value"])}
+                >
+                  {shiftOptions.map(option => <option key={option.value} value={option.value}>{option.label}</option>)}
+                </select>
+              )}
             </div>
           </header>
 
@@ -377,12 +402,12 @@ function SaleRegister({ user }: { user: User }) {
                       key={product.id}
                       role="option"
                       aria-selected="false"
-                      disabled={locked}
+                      disabled={locked || product.stockQuantity === 0}
                       onClick={() => addProduct(product)}
                     >
                       <span>
                         <strong>{product.name}</strong>
-                        <small>{product.brand ? `${product.brand} · ` : ""}Código {product.barcode}</small>
+                        <small>{product.brand ? `${product.brand} · ` : ""}Código {product.barcode} · {product.stockQuantity === null ? "Estoque não controlado" : product.stockQuantity === 0 ? "Esgotado" : `Estoque: ${product.stockQuantity}`}</small>
                       </span>
                       <b>{money(product.priceCents)}</b>
                       <Plus size={18} />
@@ -444,8 +469,8 @@ function SaleRegister({ user }: { user: User }) {
                           <b>{line.quantity}</b>
                           <button
                             type="button"
-                            disabled={locked}
                             aria-label={`Aumentar ${line.product.name}`}
+                            disabled={locked || (line.product.stockQuantity !== null && line.quantity >= line.product.stockQuantity)}
                             onClick={() => setCart(current => current.map(row =>
                               row.product.id === line.product.id
                                 ? { ...row, quantity: row.quantity + 1 }
@@ -518,23 +543,57 @@ function CatalogManager() {
   const [category, setCategory] = useState("");
   const [specification, setSpecification] = useState("");
   const [price, setPrice] = useState("");
+  const [stockQuantity, setStockQuantity] = useState("");
+  const [stockReason, setStockReason] = useState("");
   const [mode, setMode] = useState<"none" | "percent" | "fixed">("none");
   const [commissionValue, setCommissionValue] = useState("");
   const [search, setSearch] = useState("");
   const utilsMutation = trpc.products.save.useMutation({ onSuccess: async () => { await Promise.all([utils.products.list.invalidate(), utils.products.catalog.invalidate()]); reset(); toast.success("Produto salvo no catálogo."); }, onError: error => toast.error(error.message) });
   const toggle = trpc.products.setActive.useMutation({ onSuccess: () => utils.products.list.invalidate(), onError: error => toast.error(error.message) });
   const setEnabled = trpc.products.setCommissionsEnabled.useMutation({ onSuccess: async () => { await utils.products.commissionStatus.invalidate(); toast.success("Configuração de comissão atualizada. Vendas passadas permanecem inalteradas."); }, onError: error => toast.error(error.message) });
-  function reset() { setEditing(null); setBarcode(""); setName(""); setBrand(""); setCategory(""); setSpecification(""); setPrice(""); setMode("none"); setCommissionValue(""); }
-  function edit(product: Product) { setEditing(product); setBarcode(product.barcode); setName(product.name); setBrand(product.brand ?? ""); setCategory(product.category ?? ""); setSpecification(product.specification ?? ""); setPrice((product.priceCents / 100).toFixed(2).replace(".", ",")); setMode(product.commissionMode ?? "none"); setCommissionValue(product.commissionMode === "percent" ? ((product.commissionValue ?? 0) / 100).toString().replace(".", ",") : product.commissionMode === "fixed" ? ((product.commissionValue ?? 0) / 100).toFixed(2).replace(".", ",") : ""); }
-  function save(event: React.FormEvent) { event.preventDefault(); const priceCents = parseCurrencyCents(price); const raw = Number(commissionValue.replace(".", "").replace(",", ".")); if (priceCents === null) return toast.error("Informe um preço válido em reais."); if (mode !== "none" && (!Number.isFinite(raw) || raw < 0)) return toast.error("Informe um valor de comissão válido."); const value = mode === "percent" ? Math.round(raw * 100) : mode === "fixed" ? parseCurrencyCents(commissionValue) : 0; if (value === null) return toast.error("Informe uma comissão fixa válida."); utilsMutation.mutate({ id: editing?.id, barcode, name, brand: brand || null, category: category || null, specification: specification || null, priceCents, commissionMode: mode, commissionValue: value }); }
+  function reset() { setEditing(null); setBarcode(""); setName(""); setBrand(""); setCategory(""); setSpecification(""); setPrice(""); setStockQuantity(""); setStockReason(""); setMode("none"); setCommissionValue(""); }
+  function edit(product: Product) { setEditing(product); setBarcode(product.barcode); setName(product.name); setBrand(product.brand ?? ""); setCategory(product.category ?? ""); setSpecification(product.specification ?? ""); setPrice((product.priceCents / 100).toFixed(2).replace(".", ",")); setStockQuantity(product.stockQuantity === null ? "" : String(product.stockQuantity)); setStockReason(""); setMode(product.commissionMode ?? "none"); setCommissionValue(product.commissionMode === "percent" ? ((product.commissionValue ?? 0) / 100).toString().replace(".", ",") : product.commissionMode === "fixed" ? ((product.commissionValue ?? 0) / 100).toFixed(2).replace(".", ",") : ""); }
+  function save(event: React.FormEvent) {
+    event.preventDefault();
+    const priceCents = parseCurrencyCents(price);
+    const raw = Number(commissionValue.replace(".", "").replace(",", "."));
+    if (priceCents === null) return toast.error("Informe um preço válido em reais.");
+    if (mode !== "none" && (!Number.isFinite(raw) || raw < 0)) return toast.error("Informe um valor de comissão válido.");
+    const value = mode === "percent" ? Math.round(raw * 100) : mode === "fixed" ? parseCurrencyCents(commissionValue) : 0;
+    if (value === null) return toast.error("Informe uma comissão fixa válida.");
+    const stockText = stockQuantity.trim();
+    if (editing && editing.stockQuantity !== null && !stockText)
+      return toast.error("O controle de estoque não pode ser removido. Informe 0 se o produto estiver esgotado.");
+    const stockValue = stockText ? Number(stockText) : undefined;
+    if (stockValue !== undefined && (!Number.isSafeInteger(stockValue) || stockValue < 0 || stockValue > 2_147_483_647))
+      return toast.error("Informe uma quantidade inteira de estoque igual ou maior que zero.");
+    const stockChanged = Boolean(editing && (editing.stockQuantity === null ? stockValue !== undefined : stockValue !== editing.stockQuantity));
+    if (stockChanged && stockReason.trim().length < 5)
+      return toast.error("Informe o motivo do ajuste de estoque (mínimo 5 caracteres).");
+    utilsMutation.mutate({ id: editing?.id, barcode, name, brand: brand || null, category: category || null, specification: specification || null, priceCents, stockQuantity: stockValue, stockReason: stockChanged ? stockReason.trim() : undefined, commissionMode: mode, commissionValue: value });
+  }
+  const stockValue = stockQuantity.trim() ? Number(stockQuantity) : undefined;
+  const stockChanged = Boolean(editing && (editing.stockQuantity === null ? stockValue !== undefined : stockValue !== editing.stockQuantity));
   const visible = (query.data ?? []).filter(item => `${item.name} ${item.brand ?? ""} ${item.barcode}`.toLocaleLowerCase("pt-BR").includes(search.trim().toLocaleLowerCase("pt-BR")));
   return <div className="management-workspace product-management-workspace">
     <div className="panel commission-switch-panel"><div><span className="eyebrow">CONFIGURAÇÃO POR UNIDADE</span><h2>Comissões de produtos</h2><p>Começa desativada. Ao ativar, aplica-se às próximas vendas; snapshots antigos não são recalculados.</p></div><label className="switch-control"><input type="checkbox" checked={commission.data?.enabled ?? false} disabled={commission.isLoading || setEnabled.isPending} onChange={event => setEnabled.mutate({ enabled: event.target.checked })} /><span>{commission.data?.enabled ? "Ativada" : "Desativada"}</span></label></div>
-    <section className="panel product-catalog-panel"><div className="product-section-heading"><div><span className="eyebrow">CADASTRO OPERACIONAL</span><h2>Catálogo por unidade</h2><p>O código de barras é texto, preservando zeros à esquerda. Produtos inativos ficam no histórico.</p></div><span className="product-count">{query.data?.length ?? 0} produtos</span></div>
-      <form className="product-form" onSubmit={save}><div className="field"><Label htmlFor="product-barcode">Código de barras</Label><div className="product-scan-row"><Input id="product-barcode" value={barcode} onChange={event => setBarcode(event.target.value)} required maxLength={80} /><BarcodeScanner onCode={setBarcode} /></div></div><div className="field"><Label htmlFor="product-name">Nome</Label><Input id="product-name" value={name} onChange={event => setName(event.target.value)} required maxLength={160} /></div><div className="field"><Label htmlFor="product-brand">Marca</Label><Input id="product-brand" value={brand} onChange={event => setBrand(event.target.value)} maxLength={120} /></div><div className="field"><Label htmlFor="product-category">Categoria</Label><Input id="product-category" value={category} onChange={event => setCategory(event.target.value)} maxLength={120} /></div><div className="field"><Label htmlFor="product-specification">Especificação</Label><Input id="product-specification" value={specification} onChange={event => setSpecification(event.target.value)} maxLength={240} /></div><div className="field"><Label htmlFor="product-price">Preço de venda (R$)</Label><Input id="product-price" inputMode="decimal" value={price} onChange={event => setPrice(event.target.value)} placeholder="0,00" required /></div><div className="field"><Label htmlFor="product-commission-mode">Comissão por produto</Label><select id="product-commission-mode" className="form-select" value={mode} onChange={event => setMode(event.target.value as typeof mode)}><option value="none">Sem comissão</option><option value="percent">Percentual do preço</option><option value="fixed">Valor fixo por unidade</option></select></div>{mode !== "none" && <div className="field"><Label htmlFor="product-commission-value">{mode === "percent" ? "Percentual (%)" : "Comissão fixa (R$)"}</Label><Input id="product-commission-value" inputMode="decimal" value={commissionValue} onChange={event => setCommissionValue(event.target.value)} required /></div>}<div className="product-form-actions"><Button className="primary-button" disabled={utilsMutation.isPending}>{utilsMutation.isPending ? "Salvando…" : editing ? "Salvar alterações" : "Cadastrar produto"}</Button>{editing && <Button type="button" variant="outline" onClick={reset}>Cancelar edição</Button>}</div></form>
+    <section className="panel product-catalog-panel"><div className="product-section-heading"><div><span className="eyebrow">CADASTRO OPERACIONAL</span><h2>Catálogo por unidade</h2><p>O código de barras preserva zeros à esquerda. Informar o estoque ativa a baixa automática nas vendas; produtos sem contagem ficam sem controle. Produtos inativos permanecem no histórico.</p></div><span className="product-count">{query.data?.length ?? 0} produtos</span></div>
+      <form className="product-form" onSubmit={save}>
+        <div className="field"><Label htmlFor="product-barcode">Código de barras</Label><div className="product-scan-row"><Input id="product-barcode" value={barcode} onChange={event => setBarcode(event.target.value)} required maxLength={80} /><BarcodeScanner onCode={setBarcode} /></div></div>
+        <div className="field"><Label htmlFor="product-name">Nome</Label><Input id="product-name" value={name} onChange={event => setName(event.target.value)} required maxLength={160} /></div>
+        <div className="field"><Label htmlFor="product-brand">Marca</Label><Input id="product-brand" value={brand} onChange={event => setBrand(event.target.value)} maxLength={120} /></div>
+        <div className="field"><Label htmlFor="product-category">Categoria</Label><Input id="product-category" value={category} onChange={event => setCategory(event.target.value)} maxLength={120} /></div>
+        <div className="field"><Label htmlFor="product-specification">Especificação</Label><Input id="product-specification" value={specification} onChange={event => setSpecification(event.target.value)} maxLength={240} /></div>
+        <div className="field"><Label htmlFor="product-price">Preço de venda (R$)</Label><Input id="product-price" inputMode="decimal" value={price} onChange={event => setPrice(event.target.value)} placeholder="0,00" required /></div>
+        <div className="field"><Label htmlFor="product-stock">{editing ? "Estoque atual (unidades)" : "Estoque inicial (unidades)"}</Label><Input id="product-stock" type="number" inputMode="numeric" min="0" max="2147483647" step="1" value={stockQuantity} onChange={event => setStockQuantity(event.target.value)} placeholder={editing ? "Sem controle cadastrado" : "Opcional"} /><small>As vendas dão baixa automática. Deixe vazio para não controlar este produto.</small></div>
+        {stockChanged && <div className="field product-stock-reason"><Label htmlFor="product-stock-reason">Motivo do ajuste de estoque</Label><Input id="product-stock-reason" value={stockReason} onChange={event => setStockReason(event.target.value)} minLength={5} maxLength={1000} required /><small>O ajuste fica registrado na auditoria.</small></div>}
+        <div className="field"><Label htmlFor="product-commission-mode">Comissão por produto</Label><select id="product-commission-mode" className="form-select" value={mode} onChange={event => setMode(event.target.value as typeof mode)}><option value="none">Sem comissão</option><option value="percent">Percentual do preço</option><option value="fixed">Valor fixo por unidade</option></select></div>
+        {mode !== "none" && <div className="field"><Label htmlFor="product-commission-value">{mode === "percent" ? "Percentual (%)" : "Comissão fixa (R$)"}</Label><Input id="product-commission-value" inputMode="decimal" value={commissionValue} onChange={event => setCommissionValue(event.target.value)} required /></div>}
+        <div className="product-form-actions"><Button className="primary-button" disabled={utilsMutation.isPending}>{utilsMutation.isPending ? "Salvando…" : editing ? "Salvar alterações" : "Cadastrar produto"}</Button>{editing && <Button type="button" variant="outline" onClick={reset}>Cancelar edição</Button>}</div>
+      </form>
       <div className="field product-filter"><Label htmlFor="product-filter">Filtrar catálogo</Label><Input id="product-filter" value={search} onChange={event => setSearch(event.target.value)} placeholder="Nome, marca ou código" /></div>
       {query.isError && <QueryError message="Não foi possível carregar o catálogo." retry={() => query.refetch()} />}
-      <div className="table-scroll" role="region" aria-label="Catálogo de produtos" tabIndex={0}><table className="data-table"><thead><tr><th>Produto / código</th><th>Categoria</th><th>Preço</th><th>Comissão</th><th>Status</th><th>Ações</th></tr></thead><tbody>{visible.map(product => <tr key={product.id}><td><strong>{product.name}</strong><small className="product-table-sub">{product.brand ? `${product.brand} · ` : ""}{product.barcode}</small></td><td>{product.category || product.specification || "—"}</td><td>{money(product.priceCents)}</td><td>{product.commissionMode === "percent" ? `${((product.commissionValue ?? 0) / 100).toLocaleString("pt-BR")}%` : product.commissionMode === "fixed" ? `${money(product.commissionValue ?? 0)} / un.` : "—"}</td><td><span className={`status-badge ${product.active ? "success" : "neutral"}`}>{product.active ? "Ativo" : "Inativo"}</span></td><td><div className="product-row-actions"><Button type="button" variant="outline" size="sm" onClick={() => edit(product)}>Editar</Button><Button type="button" variant="outline" size="sm" disabled={toggle.isPending} onClick={() => toggle.mutate({ id: product.id, active: !product.active })}>{product.active ? "Inativar" : "Reativar"}</Button></div></td></tr>)}{!visible.length && <tr><td colSpan={6}>Nenhum produto corresponde ao filtro.</td></tr>}</tbody></table></div>
+      <div className="table-scroll" role="region" aria-label="Catálogo de produtos" tabIndex={0}><table className="data-table"><thead><tr><th>Produto / código</th><th>Categoria</th><th>Preço</th><th>Estoque</th><th>Comissão</th><th>Status</th><th>Ações</th></tr></thead><tbody>{visible.map(product => <tr key={product.id}><td><strong>{product.name}</strong><small className="product-table-sub">{product.brand ? `${product.brand} · ` : ""}{product.barcode}</small></td><td>{product.category || product.specification || "—"}</td><td>{money(product.priceCents)}</td><td>{product.stockQuantity === null ? <span className="status-badge neutral">Não controlado</span> : <strong>{product.stockQuantity} un.</strong>}</td><td>{product.commissionMode === "percent" ? `${((product.commissionValue ?? 0) / 100).toLocaleString("pt-BR")}%` : product.commissionMode === "fixed" ? `${money(product.commissionValue ?? 0)} / un.` : "—"}</td><td><span className={`status-badge ${product.active ? "success" : "neutral"}`}>{product.active ? "Ativo" : "Inativo"}</span></td><td><div className="product-row-actions"><Button type="button" variant="outline" size="sm" onClick={() => edit(product)}>Editar</Button><Button type="button" variant="outline" size="sm" disabled={toggle.isPending} onClick={() => toggle.mutate({ id: product.id, active: !product.active })}>{product.active ? "Inativar" : "Reativar"}</Button></div></td></tr>)}{!visible.length && <tr><td colSpan={7}>Nenhum produto corresponde ao filtro.</td></tr>}</tbody></table></div>
     </section>
   </div>;
 }

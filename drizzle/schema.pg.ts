@@ -269,6 +269,7 @@ export const products = pgTable(
     category: varchar("category", { length: 120 }),
     specification: varchar("specification", { length: 240 }),
     priceCents: integer("priceCents").notNull(),
+    stockQuantity: integer("stockQuantity"),
     active: boolean("active").default(true).notNull(),
     commissionMode: product_commission_mode("commissionMode")
       .default("none")
@@ -344,6 +345,7 @@ export const productSaleItems = pgTable(
     categorySnapshot: varchar("categorySnapshot", { length: 120 }),
     specificationSnapshot: varchar("specificationSnapshot", { length: 240 }),
     quantity: integer("quantity").notNull(),
+    stockDebited: boolean("stockDebited").default(false).notNull(),
     unitPriceCents: integer("unitPriceCents").notNull(),
     totalCents: integer("totalCents").notNull(),
     commissionMode: product_commission_mode("commissionMode")

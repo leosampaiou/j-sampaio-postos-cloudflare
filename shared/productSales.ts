@@ -15,6 +15,26 @@ export type CalculatedSaleLine = {
 
 const MAX_INTEGER = 2_147_483_647;
 
+/** Applies a signed stock change; null means stock tracking is not enabled. */
+export function adjustTrackedStock(
+  currentStock: number | null,
+  stockChange: number
+): number | null {
+  if (currentStock === null) return null;
+  if (
+    !Number.isSafeInteger(currentStock) ||
+    currentStock < 0 ||
+    currentStock > MAX_INTEGER ||
+    !Number.isSafeInteger(stockChange)
+  )
+    throw new RangeError("A quantidade de estoque é inválida.");
+  const nextStock = currentStock + stockChange;
+  if (nextStock < 0) throw new RangeError("Estoque insuficiente.");
+  if (nextStock > MAX_INTEGER)
+    throw new RangeError("A quantidade excede o limite de estoque.");
+  return nextStock;
+}
+
 export function calculateSaleLine(
   product: ProductPricing,
   quantity: number,

@@ -33,6 +33,7 @@ const TABLES = [
   "loginAttemptLimits",
   "appSessions",
   "auditEvents",
+  "productStockMovements",
   "productSaleItems",
   "productSales",
   "products",
@@ -138,6 +139,25 @@ export async function resetIntegrationDatabase(
     >(`select to_regclass('public.products') as "productsExists"`);
     if (!productsExists)
       await applyMigration(client, "0003_product_sales.sql");
+    const [{ stockQuantityExists }] = await client.unsafe<
+      { stockQuantityExists: string | null }[]
+    >(
+      `select column_name as "stockQuantityExists" from information_schema.columns where table_schema = 'public' and table_name = 'products' and column_name = 'stockQuantity' limit 1`
+    );
+    const [{ stockDebitedExists }] = await client.unsafe<
+      { stockDebitedExists: string | null }[]
+    >(
+      `select column_name as "stockDebitedExists" from information_schema.columns where table_schema = 'public' and table_name = 'productSaleItems' and column_name = 'stockDebited' limit 1`
+    );
+    if (!stockQuantityExists || !stockDebitedExists)
+      await applyMigration(client, "0004_product_stock_and_sales_corrections.sql");
+    const [{ productStockMovementsExists }] = await client.unsafe<
+      { productStockMovementsExists: string | null }[]
+    >(
+      `select to_regclass('public."productStockMovements"') as "productStockMovementsExists"`
+    );
+    if (!productStockMovementsExists)
+      await applyMigration(client, "0005_product_stock_ledger.sql");
     const tables = TABLES.map(table => `"${table}"`).join(", ");
     await client.unsafe(`TRUNCATE TABLE ${tables} RESTART IDENTITY CASCADE`);
   } finally {

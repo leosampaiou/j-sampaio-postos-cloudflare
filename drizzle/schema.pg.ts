@@ -1,6 +1,8 @@
 import { sql } from "drizzle-orm";
 import {
   boolean,
+  check,
+  date,
   index,
   integer,
   numeric,
@@ -74,6 +76,17 @@ export const product_commission_mode = pgEnum("product_commission_mode", [
   "percent",
   "fixed",
 ]);
+export const product_stock_movement_type = pgEnum(
+  "product_stock_movement_type",
+  [
+    "opening_balance",
+    "entry",
+    "sale",
+    "sale_reversal",
+    "sale_correction",
+    "adjustment",
+  ]
+);
 
 export const units = pgTable("units", {
   id: serial("id").primaryKey(),
@@ -355,6 +368,60 @@ export const productSaleItems = pgTable(
     commissionCents: integer("commissionCents").default(0).notNull(),
   },
   t => [index("product_sale_item_sale_idx").on(t.saleId)]
+);
+
+export const productStockMovements = pgTable(
+  "productStockMovements",
+  {
+    id: serial("id").primaryKey(),
+    unitId: integer("unitId")
+      .notNull()
+      .references(() => units.id),
+    productId: integer("productId")
+      .notNull()
+      .references(() => products.id),
+    movementType: product_stock_movement_type("movementType").notNull(),
+    quantityDelta: integer("quantityDelta").notNull(),
+    stockBefore: integer("stockBefore").notNull(),
+    stockAfter: integer("stockAfter").notNull(),
+    movementDate: date("movementDate", { mode: "string" }).notNull(),
+    unitCostCents: integer("unitCostCents"),
+    supplier: varchar("supplier", { length: 200 }),
+    reference: varchar("reference", { length: 200 }),
+    notes: text("notes"),
+    saleId: integer("saleId").references(() => productSales.id),
+    createdBy: integer("createdBy")
+      .notNull()
+      .references(() => appUsers.id),
+    idempotencyKey: varchar("idempotencyKey", { length: 180 }).notNull(),
+    createdAt: timestamp("createdAt", { withTimezone: true, mode: "date" })
+      .defaultNow()
+      .notNull(),
+  },
+  t => [
+    check(
+      "product_stock_movement_stock_nonnegative_check",
+      sql`${t.stockBefore} >= 0 AND ${t.stockAfter} >= 0`
+    ),
+    check(
+      "product_stock_movement_delta_check",
+      sql`${t.stockAfter} = ${t.stockBefore} + ${t.quantityDelta}`
+    ),
+    check(
+      "product_stock_movement_cost_check",
+      sql`${t.unitCostCents} IS NULL OR ${t.unitCostCents} >= 0`
+    ),
+    uniqueIndex("product_stock_movement_unit_idempotency_unique").on(
+      t.unitId,
+      t.idempotencyKey
+    ),
+    index("product_stock_movement_unit_time_idx").on(t.unitId, t.createdAt),
+    index("product_stock_movement_product_time_idx").on(
+      t.productId,
+      t.createdAt
+    ),
+    index("product_stock_movement_sale_idx").on(t.saleId),
+  ]
 );
 
 export const closureNozzles = pgTable(

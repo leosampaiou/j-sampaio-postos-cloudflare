@@ -3,12 +3,14 @@ import { Link } from "wouter";
 import { trpc } from "@/lib/trpc";
 import "./ProductSalesPage.css";
 import { parseCurrencyCents } from "@shared/currency";
+import { businessDateInSaoPaulo, shiftCalendarDate } from "@shared/businessDate";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import QueryError from "@/components/QueryError";
 import { toast } from "sonner";
-import { Barcode, Camera, CameraOff, Check, CheckCircle2, CircleAlert, Clock3, Minus, Plus, ShoppingCart, Trash2 } from "lucide-react";
+import { Barcode, Camera, CameraOff, Check, CheckCircle2, CircleAlert, Clock3, Minus, Plus, ShoppingCart, Trash2, Boxes, ChartNoAxesCombined, ClipboardList, PackagePlus } from "lucide-react";
+import { Bar, BarChart, CartesianGrid, ResponsiveContainer, Tooltip, XAxis, YAxis } from "recharts";
 
 type User = { id: number; fullName: string; role: "frentista" | "gerente" | "administrador" };
 type Product = {
@@ -18,6 +20,14 @@ type Product = {
 };
 type CartLine = { product: Product; quantity: number };
 const money = (cents: number) => ((cents || 0) / 100).toLocaleString("pt-BR", { style: "currency", currency: "BRL" });
+const stockMovementLabels: Record<string, string> = {
+  opening_balance: "Saldo inicial",
+  entry: "Entrada",
+  sale: "Venda",
+  sale_reversal: "Estorno de venda",
+  sale_correction: "Correção de venda",
+  adjustment: "Ajuste",
+};
 const shiftOptions = [{ value: "manha", label: "Manhã" }, { value: "tarde", label: "Tarde" }, { value: "noite", label: "Noite" }] as const;
 
 function BarcodeScanner({ onCode, disabled = false, compact = false }: { onCode: (code: string) => void; disabled?: boolean; compact?: boolean }) {
@@ -122,6 +132,8 @@ function SaleRegister({ user }: { user: User }) {
         utils.products.slot.invalidate(),
         utils.products.report.invalidate(),
         utils.products.catalog.invalidate(),
+        utils.products.list.invalidate(),
+        utils.products.stockHistory.invalidate(),
       ]).catch(() => {
         toast.error(`Venda #${result.id} registrada, mas alguns dados não atualizaram. Recarregue a página.`);
       });
@@ -532,11 +544,28 @@ function SaleRegister({ user }: { user: User }) {
   );
 }
 
+type PeriodPreset = "today" | "7days" | "month" | "custom";
+type SharedPeriod = { preset: PeriodPreset; setPreset: (value: PeriodPreset) => void; customFrom: string; setCustomFrom: (value: string) => void; customTo: string; setCustomTo: (value: string) => void; from: string; to: string; invalid: boolean };
+function PeriodControls({ period }: { period: SharedPeriod }) {
+  return <div className="product-period-controls" aria-label="Período do relatório">
+    <div className="period-presets" role="group" aria-label="Selecionar período">
+      {([ ["today", "Hoje"], ["7days", "Últimos 7 dias"], ["month", "Este mês"], ["custom", "Personalizado"] ] as const).map(([value, label]) =>
+        <button type="button" key={value} className={period.preset === value ? "selected" : ""} aria-pressed={period.preset === value} onClick={() => period.setPreset(value)}>{label}</button>
+      )}
+    </div>
+    {period.preset === "custom" && <div className="period-custom-fields">
+      <div className="field"><Label htmlFor="product-period-from">De</Label><Input id="product-period-from" type="date" value={period.customFrom} onChange={event => period.setCustomFrom(event.target.value)} /></div>
+      <div className="field"><Label htmlFor="product-period-to">Até</Label><Input id="product-period-to" type="date" value={period.customTo} onChange={event => period.setCustomTo(event.target.value)} /></div>
+    </div>}
+    {period.invalid && <div className="inline-alert" role="alert">Informe um período válido; a data inicial não pode ser posterior à final.</div>}
+  </div>;
+}
+
 function CatalogManager() {
   const utils = trpc.useUtils();
   const query = trpc.products.list.useQuery();
-  const commission = trpc.products.commissionStatus.useQuery();
   const [editing, setEditing] = useState<Product | null>(null);
+  const [formOpen, setFormOpen] = useState(false);
   const [barcode, setBarcode] = useState("");
   const [name, setName] = useState("");
   const [brand, setBrand] = useState("");
@@ -548,11 +577,11 @@ function CatalogManager() {
   const [mode, setMode] = useState<"none" | "percent" | "fixed">("none");
   const [commissionValue, setCommissionValue] = useState("");
   const [search, setSearch] = useState("");
-  const utilsMutation = trpc.products.save.useMutation({ onSuccess: async () => { await Promise.all([utils.products.list.invalidate(), utils.products.catalog.invalidate()]); reset(); toast.success("Produto salvo no catálogo."); }, onError: error => toast.error(error.message) });
+  const utilsMutation = trpc.products.save.useMutation({ onSuccess: async () => { await Promise.all([utils.products.list.invalidate(), utils.products.catalog.invalidate(), utils.products.stockHistory.invalidate()]); reset(); toast.success("Produto salvo no catálogo."); }, onError: error => toast.error(error.message) });
   const toggle = trpc.products.setActive.useMutation({ onSuccess: () => utils.products.list.invalidate(), onError: error => toast.error(error.message) });
-  const setEnabled = trpc.products.setCommissionsEnabled.useMutation({ onSuccess: async () => { await utils.products.commissionStatus.invalidate(); toast.success("Configuração de comissão atualizada. Vendas passadas permanecem inalteradas."); }, onError: error => toast.error(error.message) });
-  function reset() { setEditing(null); setBarcode(""); setName(""); setBrand(""); setCategory(""); setSpecification(""); setPrice(""); setStockQuantity(""); setStockReason(""); setMode("none"); setCommissionValue(""); }
-  function edit(product: Product) { setEditing(product); setBarcode(product.barcode); setName(product.name); setBrand(product.brand ?? ""); setCategory(product.category ?? ""); setSpecification(product.specification ?? ""); setPrice((product.priceCents / 100).toFixed(2).replace(".", ",")); setStockQuantity(product.stockQuantity === null ? "" : String(product.stockQuantity)); setStockReason(""); setMode(product.commissionMode ?? "none"); setCommissionValue(product.commissionMode === "percent" ? ((product.commissionValue ?? 0) / 100).toString().replace(".", ",") : product.commissionMode === "fixed" ? ((product.commissionValue ?? 0) / 100).toFixed(2).replace(".", ",") : ""); }
+  function reset() { setEditing(null); setBarcode(""); setName(""); setBrand(""); setCategory(""); setSpecification(""); setPrice(""); setStockQuantity(""); setStockReason(""); setMode("none"); setCommissionValue(""); setFormOpen(false); }
+  function startCreate() { reset(); setFormOpen(true); }
+  function edit(product: Product) { setEditing(product); setFormOpen(true); setBarcode(product.barcode); setName(product.name); setBrand(product.brand ?? ""); setCategory(product.category ?? ""); setSpecification(product.specification ?? ""); setPrice((product.priceCents / 100).toFixed(2).replace(".", ",")); setStockQuantity(product.stockQuantity === null ? "" : String(product.stockQuantity)); setStockReason(""); setMode(product.commissionMode ?? "none"); setCommissionValue(product.commissionMode === "percent" ? ((product.commissionValue ?? 0) / 100).toString().replace(".", ",") : product.commissionMode === "fixed" ? ((product.commissionValue ?? 0) / 100).toFixed(2).replace(".", ",") : ""); }
   function save(event: React.FormEvent) {
     event.preventDefault();
     const priceCents = parseCurrencyCents(price);
@@ -562,23 +591,22 @@ function CatalogManager() {
     const value = mode === "percent" ? Math.round(raw * 100) : mode === "fixed" ? parseCurrencyCents(commissionValue) : 0;
     if (value === null) return toast.error("Informe uma comissão fixa válida.");
     const stockText = stockQuantity.trim();
-    if (editing && editing.stockQuantity !== null && !stockText)
-      return toast.error("O controle de estoque não pode ser removido. Informe 0 se o produto estiver esgotado.");
+    if (editing && editing.stockQuantity !== null && !stockText) return toast.error("O controle de estoque não pode ser removido. Informe 0 se o produto estiver esgotado.");
     const stockValue = stockText ? Number(stockText) : undefined;
-    if (stockValue !== undefined && (!Number.isSafeInteger(stockValue) || stockValue < 0 || stockValue > 2_147_483_647))
-      return toast.error("Informe uma quantidade inteira de estoque igual ou maior que zero.");
+    if (stockValue !== undefined && (!Number.isSafeInteger(stockValue) || stockValue < 0 || stockValue > 2_147_483_647)) return toast.error("Informe uma quantidade inteira de estoque igual ou maior que zero.");
     const stockChanged = Boolean(editing && (editing.stockQuantity === null ? stockValue !== undefined : stockValue !== editing.stockQuantity));
-    if (stockChanged && stockReason.trim().length < 5)
-      return toast.error("Informe o motivo do ajuste de estoque (mínimo 5 caracteres).");
+    if (stockChanged && stockReason.trim().length < 5) return toast.error("Informe o motivo do ajuste de estoque (mínimo 5 caracteres).");
     utilsMutation.mutate({ id: editing?.id, barcode, name, brand: brand || null, category: category || null, specification: specification || null, priceCents, stockQuantity: stockValue, stockReason: stockChanged ? stockReason.trim() : undefined, commissionMode: mode, commissionValue: value });
   }
   const stockValue = stockQuantity.trim() ? Number(stockQuantity) : undefined;
   const stockChanged = Boolean(editing && (editing.stockQuantity === null ? stockValue !== undefined : stockValue !== editing.stockQuantity));
   const visible = (query.data ?? []).filter(item => `${item.name} ${item.brand ?? ""} ${item.barcode}`.toLocaleLowerCase("pt-BR").includes(search.trim().toLocaleLowerCase("pt-BR")));
   return <div className="management-workspace product-management-workspace">
-    <div className="panel commission-switch-panel"><div><span className="eyebrow">CONFIGURAÇÃO POR UNIDADE</span><h2>Comissões de produtos</h2><p>Começa desativada. Ao ativar, aplica-se às próximas vendas; snapshots antigos não são recalculados.</p></div><label className="switch-control"><input type="checkbox" checked={commission.data?.enabled ?? false} disabled={commission.isLoading || setEnabled.isPending} onChange={event => setEnabled.mutate({ enabled: event.target.checked })} /><span>{commission.data?.enabled ? "Ativada" : "Desativada"}</span></label></div>
-    <section className="panel product-catalog-panel"><div className="product-section-heading"><div><span className="eyebrow">CADASTRO OPERACIONAL</span><h2>Catálogo por unidade</h2><p>O código de barras preserva zeros à esquerda. Informar o estoque ativa a baixa automática nas vendas; produtos sem contagem ficam sem controle. Produtos inativos permanecem no histórico.</p></div><span className="product-count">{query.data?.length ?? 0} produtos</span></div>
-      <form className="product-form" onSubmit={save}>
+    <section className="panel product-catalog-panel">
+      <div className="product-section-heading"><div><span className="eyebrow">CADASTRO OPERACIONAL</span><h2>Catálogo por unidade</h2><p>O código de barras preserva zeros à esquerda. Informar o estoque ativa a baixa automática nas vendas; produtos sem contagem ficam sem controle. Produtos inativos permanecem no histórico.</p></div><span className="product-count">{query.data?.length ?? 0} produtos</span></div>
+      <div className="catalog-actions"><Button className="primary-button" onClick={startCreate}><Plus size={17} /> Cadastrar produto</Button></div>
+      {formOpen && <form className="product-form" onSubmit={save}>
+        <div className="form-heading"><div><span className="eyebrow">{editing ? "EDIÇÃO DE PRODUTO" : "NOVO CADASTRO"}</span><h3>{editing ? `Editar ${editing.name}` : "Cadastrar produto"}</h3></div><Button type="button" variant="outline" onClick={reset}>Cancelar</Button></div>
         <div className="field"><Label htmlFor="product-barcode">Código de barras</Label><div className="product-scan-row"><Input id="product-barcode" value={barcode} onChange={event => setBarcode(event.target.value)} required maxLength={80} /><BarcodeScanner onCode={setBarcode} /></div></div>
         <div className="field"><Label htmlFor="product-name">Nome</Label><Input id="product-name" value={name} onChange={event => setName(event.target.value)} required maxLength={160} /></div>
         <div className="field"><Label htmlFor="product-brand">Marca</Label><Input id="product-brand" value={brand} onChange={event => setBrand(event.target.value)} maxLength={120} /></div>
@@ -589,38 +617,162 @@ function CatalogManager() {
         {stockChanged && <div className="field product-stock-reason"><Label htmlFor="product-stock-reason">Motivo do ajuste de estoque</Label><Input id="product-stock-reason" value={stockReason} onChange={event => setStockReason(event.target.value)} minLength={5} maxLength={1000} required /><small>O ajuste fica registrado na auditoria.</small></div>}
         <div className="field"><Label htmlFor="product-commission-mode">Comissão por produto</Label><select id="product-commission-mode" className="form-select" value={mode} onChange={event => setMode(event.target.value as typeof mode)}><option value="none">Sem comissão</option><option value="percent">Percentual do preço</option><option value="fixed">Valor fixo por unidade</option></select></div>
         {mode !== "none" && <div className="field"><Label htmlFor="product-commission-value">{mode === "percent" ? "Percentual (%)" : "Comissão fixa (R$)"}</Label><Input id="product-commission-value" inputMode="decimal" value={commissionValue} onChange={event => setCommissionValue(event.target.value)} required /></div>}
-        <div className="product-form-actions"><Button className="primary-button" disabled={utilsMutation.isPending}>{utilsMutation.isPending ? "Salvando…" : editing ? "Salvar alterações" : "Cadastrar produto"}</Button>{editing && <Button type="button" variant="outline" onClick={reset}>Cancelar edição</Button>}</div>
-      </form>
+        <div className="product-form-actions"><Button className="primary-button" disabled={utilsMutation.isPending}>{utilsMutation.isPending ? "Salvando…" : editing ? "Salvar alterações" : "Cadastrar produto"}</Button><Button type="button" variant="outline" onClick={reset}>Cancelar</Button></div>
+      </form>}
       <div className="field product-filter"><Label htmlFor="product-filter">Filtrar catálogo</Label><Input id="product-filter" value={search} onChange={event => setSearch(event.target.value)} placeholder="Nome, marca ou código" /></div>
+      {query.isLoading && <div className="product-empty-state">Carregando catálogo…</div>}
       {query.isError && <QueryError message="Não foi possível carregar o catálogo." retry={() => query.refetch()} />}
-      <div className="table-scroll" role="region" aria-label="Catálogo de produtos" tabIndex={0}><table className="data-table"><thead><tr><th>Produto / código</th><th>Categoria</th><th>Preço</th><th>Estoque</th><th>Comissão</th><th>Status</th><th>Ações</th></tr></thead><tbody>{visible.map(product => <tr key={product.id}><td><strong>{product.name}</strong><small className="product-table-sub">{product.brand ? `${product.brand} · ` : ""}{product.barcode}</small></td><td>{product.category || product.specification || "—"}</td><td>{money(product.priceCents)}</td><td>{product.stockQuantity === null ? <span className="status-badge neutral">Não controlado</span> : <strong>{product.stockQuantity} un.</strong>}</td><td>{product.commissionMode === "percent" ? `${((product.commissionValue ?? 0) / 100).toLocaleString("pt-BR")}%` : product.commissionMode === "fixed" ? `${money(product.commissionValue ?? 0)} / un.` : "—"}</td><td><span className={`status-badge ${product.active ? "success" : "neutral"}`}>{product.active ? "Ativo" : "Inativo"}</span></td><td><div className="product-row-actions"><Button type="button" variant="outline" size="sm" onClick={() => edit(product)}>Editar</Button><Button type="button" variant="outline" size="sm" disabled={toggle.isPending} onClick={() => toggle.mutate({ id: product.id, active: !product.active })}>{product.active ? "Inativar" : "Reativar"}</Button></div></td></tr>)}{!visible.length && <tr><td colSpan={7}>Nenhum produto corresponde ao filtro.</td></tr>}</tbody></table></div>
+      {!query.isLoading && !query.isError && <div className="table-scroll" role="region" aria-label="Catálogo de produtos" tabIndex={0}><table className="data-table"><thead><tr><th>Produto / código</th><th>Categoria</th><th>Preço</th><th>Estoque</th><th>Comissão</th><th>Status</th><th>Ações</th></tr></thead><tbody>{visible.map(product => <tr key={product.id}><td><strong>{product.name}</strong><small className="product-table-sub">{product.brand ? `${product.brand} · ` : ""}{product.barcode}</small></td><td>{product.category || product.specification || "—"}</td><td>{money(product.priceCents)}</td><td>{product.stockQuantity === null ? <span className="status-badge neutral">Não controlado</span> : <strong>{product.stockQuantity} un.</strong>}</td><td>{product.commissionMode === "percent" ? `${((product.commissionValue ?? 0) / 100).toLocaleString("pt-BR")}%` : product.commissionMode === "fixed" ? `${money(product.commissionValue ?? 0)} / un.` : "—"}</td><td><span className={`status-badge ${product.active ? "success" : "neutral"}`}>{product.active ? "Ativo" : "Inativo"}</span></td><td><div className="product-row-actions"><Button type="button" variant="outline" size="sm" onClick={() => edit(product)}>Editar</Button><Button type="button" variant="outline" size="sm" disabled={toggle.isPending} onClick={() => toggle.mutate({ id: product.id, active: !product.active })}>{product.active ? "Inativar" : "Reativar"}</Button></div></td></tr>)}{!visible.length && <tr><td colSpan={7}>{search.trim() ? "Nenhum produto corresponde ao filtro." : "Nenhum produto cadastrado ainda."}</td></tr>}</tbody></table></div>}
     </section>
   </div>;
 }
 
-function CommissionReport() {
-  const [from, setFrom] = useState("");
-  const [to, setTo] = useState("");
-  const invalid = Boolean(from && to && from > to);
-  const query = trpc.products.report.useQuery({ from: from || undefined, to: to || undefined }, { enabled: !invalid });
+function StockManagement() {
   const utils = trpc.useUtils();
-  const cancel = trpc.products.cancel.useMutation({ onSuccess: async () => { await Promise.all([utils.products.report.invalidate(), utils.products.slot.invalidate()]); toast.success("Venda cancelada com justificativa e trilha de auditoria."); }, onError: error => toast.error(error.message) });
+  const productsQuery = trpc.products.list.useQuery();
+  const history = trpc.products.stockHistory.useQuery();
+  const [productId, setProductId] = useState("");
+  const [quantity, setQuantity] = useState("");
+  const [movementDate, setMovementDate] = useState(() => businessDateInSaoPaulo());
+  const [unitCost, setUnitCost] = useState("");
+  const [supplier, setSupplier] = useState("");
+  const [reference, setReference] = useState("");
+  const [notes, setNotes] = useState("");
+  const idempotencyKey = useRef(crypto.randomUUID());
+  const entry = trpc.products.recordStockEntry.useMutation({
+    onSuccess: async result => {
+      idempotencyKey.current = crypto.randomUUID();
+      setQuantity(""); setUnitCost(""); setSupplier(""); setReference(""); setNotes("");
+      await Promise.all([utils.products.list.invalidate(), utils.products.catalog.invalidate(), utils.products.stockHistory.invalidate()]);
+      toast.success(result.repeated ? "Esta entrada já havia sido registrada; o estoque não foi duplicado." : "Entrada registrada e estoque atualizado.");
+    },
+    onError: error => toast.error(`${error.message} Se necessário, tente novamente: a mesma chave de segurança será mantida.`),
+  });
+  const controlled = (productsQuery.data ?? []).filter(product => product.stockQuantity !== null);
+  const zeroStock = controlled.filter(product => product.stockQuantity === 0);
+  function submit(event: React.FormEvent) {
+    event.preventDefault();
+    const parsedQuantity = Number(quantity);
+    if (!productId) return toast.error("Selecione o produto que receberá a entrada.");
+    if (!Number.isSafeInteger(parsedQuantity) || parsedQuantity <= 0) return toast.error("A quantidade deve ser um número inteiro positivo.");
+    if (!movementDate) return toast.error("Informe a data da entrada.");
+    const parsedUnitCostCents = unitCost.trim() ? parseCurrencyCents(unitCost) : undefined;
+    if (unitCost.trim() && (parsedUnitCostCents == null || parsedUnitCostCents < 0)) return toast.error("Informe um custo unitário válido em reais.");
+    const unitCostCents = parsedUnitCostCents ?? undefined;
+    entry.mutate({ idempotencyKey: idempotencyKey.current, productId: Number(productId), quantity: parsedQuantity, movementDate, unitCostCents, supplier: supplier.trim() || undefined, reference: reference.trim() || undefined, notes: notes.trim() || undefined });
+  }
+  return <div className="management-workspace stock-workspace">
+    <div className="stats-grid stock-stats"><article className="stat-card"><span>Produtos com estoque controlado</span><strong>{productsQuery.isLoading || productsQuery.isError ? "—" : controlled.length}</strong></article><article className="stat-card"><span>Produtos sem controle</span><strong>{productsQuery.isLoading || productsQuery.isError ? "—" : (productsQuery.data?.length ?? 0) - controlled.length}</strong></article><article className="stat-card stat-card-yellow"><span>Produtos zerados</span><strong>{productsQuery.isLoading || productsQuery.isError ? "—" : zeroStock.length}</strong></article></div>
+    {productsQuery.isError && <QueryError message="Não foi possível carregar os produtos para o resumo de estoque." retry={() => productsQuery.refetch()} />}
+    <section className="panel stock-entry-panel"><div className="product-section-heading"><div><span className="eyebrow">RECEBIMENTO DE MERCADORIA</span><h2>Registrar entrada</h2><p>Entradas são auditadas e passam a controlar o estoque do produto automaticamente, inclusive quando antes estava sem controle.</p></div><span className="stock-heading-icon"><PackagePlus size={21} /></span></div>
+      <form className="stock-entry-form" onSubmit={submit}>
+        <div className="field"><Label htmlFor="stock-entry-product">Produto</Label><select className="form-select" id="stock-entry-product" value={productId} onChange={event => setProductId(event.target.value)} required disabled={productsQuery.isLoading || productsQuery.isError}><option value="">Selecione um produto</option>{(productsQuery.data ?? []).map(product => <option key={product.id} value={product.id}>{product.name} · {product.barcode}{product.stockQuantity === null ? " · sem controle" : ` · saldo ${product.stockQuantity}`}</option>)}</select></div>
+        <div className="field"><Label htmlFor="stock-entry-quantity">Quantidade recebida</Label><Input id="stock-entry-quantity" type="number" inputMode="numeric" min="1" step="1" value={quantity} onChange={event => setQuantity(event.target.value)} placeholder="Ex.: 24" required /></div>
+        <div className="field"><Label htmlFor="stock-entry-date">Data da entrada</Label><Input id="stock-entry-date" type="date" value={movementDate} onChange={event => setMovementDate(event.target.value)} required /></div>
+        <div className="field"><Label htmlFor="stock-entry-cost">Custo unitário (R$) <span className="optional-label">opcional</span></Label><Input id="stock-entry-cost" inputMode="decimal" value={unitCost} onChange={event => setUnitCost(event.target.value)} placeholder="0,00" /></div>
+        <div className="field"><Label htmlFor="stock-entry-supplier">Fornecedor <span className="optional-label">opcional</span></Label><Input id="stock-entry-supplier" value={supplier} onChange={event => setSupplier(event.target.value)} maxLength={200} placeholder="Nome do fornecedor" /></div>
+        <div className="field"><Label htmlFor="stock-entry-reference">Nota ou referência <span className="optional-label">opcional</span></Label><Input id="stock-entry-reference" value={reference} onChange={event => setReference(event.target.value)} maxLength={200} placeholder="NF, pedido ou documento" /></div>
+        <div className="field stock-notes-field"><Label htmlFor="stock-entry-notes">Observação <span className="optional-label">opcional</span></Label><textarea id="stock-entry-notes" className="stock-notes-input" value={notes} onChange={event => setNotes(event.target.value)} maxLength={1000} rows={3} placeholder="Detalhes adicionais sobre o recebimento" /></div>
+        <div className="stock-form-actions"><Button className="primary-button" disabled={entry.isPending || productsQuery.isLoading || !productsQuery.data?.length}><PackagePlus size={17} />{entry.isPending ? "Registrando entrada…" : "Confirmar entrada"}</Button><small>Em caso de falha de confirmação, reenviar com segurança não duplica a entrada.</small></div>
+      </form>
+    </section>
+    <section className="panel stock-history-panel"><div className="product-section-heading"><div><span className="eyebrow">TRILHA DE MOVIMENTAÇÕES</span><h2>Histórico de estoque</h2><p>Até 300 movimentos recentes, incluindo entradas e ajustes.</p></div></div>
+      {history.isLoading && <div className="product-empty-state">Carregando movimentos de estoque…</div>}
+      {history.isError && <QueryError message="Não foi possível carregar o histórico de estoque." retry={() => history.refetch()} />}
+      {!history.isLoading && !history.isError && <div className="table-scroll" role="region" aria-label="Histórico de movimentos de estoque" tabIndex={0}><table className="data-table"><thead><tr><th>Data</th><th>Tipo</th><th>Produto</th><th>Variação</th><th>Saldo antes → depois</th><th>Responsável</th><th>Fornecedor / referência</th><th>Custo un.</th></tr></thead><tbody>{history.data?.map(move => <tr key={move.id}><td>{new Date(`${move.movementDate}T12:00:00`).toLocaleDateString("pt-BR")}</td><td><span className={`status-badge ${move.quantityDelta > 0 ? "success" : "neutral"}`}>{stockMovementLabels[move.movementType] ?? move.movementType}</span></td><td><strong>{move.productName}</strong><small className="product-table-sub">{move.barcode}</small></td><td className={move.quantityDelta > 0 ? "stock-delta-positive" : "stock-delta-negative"}>{move.quantityDelta > 0 ? "+" : ""}{move.quantityDelta} un.</td><td>{move.stockBefore ?? "—"} → {move.stockAfter ?? "—"}</td><td>{move.createdByName || "—"}</td><td>{[move.supplier, move.reference].filter(Boolean).join(" · ") || "—"}{move.notes && <small className="product-table-sub">{move.notes}</small>}</td><td>{move.unitCostCents == null ? "—" : money(move.unitCostCents)}</td></tr>)}{!history.data?.length && <tr><td colSpan={8}>Ainda não há movimentos de estoque registrados.</td></tr>}</tbody></table></div>}
+    </section>
+  </div>;
+}
+
+function ProductOverview({ period }: { period: SharedPeriod }) {
+  const query = trpc.products.report.useQuery({ from: period.from || undefined, to: period.to || undefined }, { enabled: !period.invalid });
+  const rows = query.data?.sales ?? [];
+  const totals = useMemo(() => {
+    const byDate = new Map<string, { date: string; salesCents: number; units: number }>();
+    const byProduct = new Map<string, { name: string; quantity: number; salesCents: number }>();
+    let salesCents = 0;
+    let units = 0;
+    let commissionCents = 0;
+    const saleIds = new Set<number>();
+    for (const row of rows) {
+      const item = row.item;
+      salesCents += item.totalCents;
+      units += item.quantity;
+      commissionCents += row.commissionCents;
+      saleIds.add(row.id);
+      const dateRow = byDate.get(row.date) ?? { date: row.date, salesCents: 0, units: 0 };
+      dateRow.salesCents += item.totalCents;
+      dateRow.units += item.quantity;
+      byDate.set(row.date, dateRow);
+      const name = item.nameSnapshot;
+      const productRow = byProduct.get(name) ?? { name, quantity: 0, salesCents: 0 };
+      productRow.quantity += item.quantity;
+      productRow.salesCents += item.totalCents;
+      byProduct.set(name, productRow);
+    }
+    return { salesCents, units, salesCount: saleIds.size, commissionCents, chart: [...byDate.values()].sort((a, b) => a.date.localeCompare(b.date)), ranking: [...byProduct.values()].sort((a, b) => b.quantity - a.quantity).slice(0, 8) };
+  }, [rows]);
+  return <div className="management-workspace overview-workspace">
+    <div className="product-section-heading"><div><span className="eyebrow">RESUMO DA OPERAÇÃO</span><h2>Visão geral de produtos</h2><p>Vendas, unidades e comissões no período selecionado.</p></div></div>
+    <PeriodControls period={period} />
+    {query.isLoading && !period.invalid && <div className="product-empty-state">Carregando indicadores e vendas do período…</div>}
+    {query.isError && <QueryError message="Não foi possível carregar a visão geral de produtos." retry={() => query.refetch()} />}
+    {query.data && !query.isError && !period.invalid && <>
+      <div className="stats-grid overview-stats"><article className="stat-card"><span>Vendas de produtos</span><strong>{money(totals.salesCents)}</strong></article><article className="stat-card"><span>Unidades vendidas</span><strong>{totals.units.toLocaleString("pt-BR")}</strong></article><article className="stat-card"><span>Vendas registradas</span><strong>{totals.salesCount.toLocaleString("pt-BR")}</strong></article><article className="stat-card stat-card-yellow"><span>Comissões</span><strong>{money(totals.commissionCents)}</strong></article></div>
+      {rows.length === 0 ? <div className="product-empty-state">Nenhuma venda de produto neste período. Quando houver vendas, os gráficos e o ranking aparecerão aqui.</div> : <div className="overview-chart-grid">
+        <section className="panel product-chart-panel"><div className="chart-heading"><div><span className="eyebrow">EVOLUÇÃO DIÁRIA</span><h3>Vendas por data</h3></div><strong>{money(totals.salesCents)}</strong></div><div className="product-chart"><ResponsiveContainer width="100%" height="100%"><BarChart data={totals.chart} margin={{ top: 12, right: 8, left: 0, bottom: 2 }}><CartesianGrid stroke="#edf1f6" vertical={false} /><XAxis dataKey="date" tickFormatter={value => new Date(`${value}T12:00:00`).toLocaleDateString("pt-BR", { day: "2-digit", month: "2-digit" })} tickLine={false} axisLine={false} tick={{ fill: "#738096", fontSize: 11 }} /><YAxis tickFormatter={value => `R$${Math.round(value / 100)}`} width={52} tickLine={false} axisLine={false} tick={{ fill: "#738096", fontSize: 11 }} /><Tooltip labelFormatter={value => new Date(`${value}T12:00:00`).toLocaleDateString("pt-BR")} formatter={(value: number) => [money(value), "Vendas"]} /><Bar dataKey="salesCents" name="Vendas" fill="#315b96" radius={[5, 5, 0, 0]} maxBarSize={42} /></BarChart></ResponsiveContainer></div></section>
+        <section className="panel product-ranking-panel"><div className="chart-heading"><div><span className="eyebrow">DESTAQUES</span><h3>Mais vendidos</h3></div></div><ol className="product-ranking-list">{totals.ranking.map((product, index) => <li key={product.name}><span className="ranking-index">{index + 1}</span><span className="ranking-product"><strong>{product.name}</strong><small>{product.quantity} {product.quantity === 1 ? "unidade" : "unidades"} · {money(product.salesCents)}</small></span></li>)}</ol></section>
+      </div>}
+    </>}
+  </div>;
+}
+
+function SalesAndCommissions({ period }: { period: SharedPeriod }) {
+  const query = trpc.products.report.useQuery({ from: period.from || undefined, to: period.to || undefined }, { enabled: !period.invalid });
+  const commission = trpc.products.commissionStatus.useQuery();
+  const utils = trpc.useUtils();
+  const cancel = trpc.products.cancel.useMutation({ onSuccess: async () => { await Promise.all([utils.products.report.invalidate(), utils.products.slot.invalidate(), utils.products.list.invalidate(), utils.products.stockHistory.invalidate()]); toast.success("Venda cancelada com justificativa e trilha de auditoria."); }, onError: error => toast.error(error.message) });
+  const setEnabled = trpc.products.setCommissionsEnabled.useMutation({ onSuccess: async () => { await utils.products.commissionStatus.invalidate(); toast.success("Configuração de comissão atualizada. Vendas passadas permanecem inalteradas."); }, onError: error => toast.error(error.message) });
   const totalSales = query.data?.sellers.reduce((sum, seller) => sum + seller.salesCents, 0) ?? 0;
   const totalCommission = query.data?.sellers.reduce((sum, seller) => sum + seller.commissionCents, 0) ?? 0;
-  return <div className="management-workspace commission-report-workspace"><div className="product-section-heading"><div><span className="eyebrow">ANÁLISE GERENCIAL</span><h2>Vendas e comissões por período</h2><p>Valores congelados em cada venda, agrupados pelo funcionário vinculado à conta no momento do registro.</p></div></div>
-    <div className="filter-strip"><div className="field"><Label htmlFor="product-report-from">De</Label><Input id="product-report-from" type="date" value={from} onChange={event => setFrom(event.target.value)} /></div><div className="field"><Label htmlFor="product-report-to">Até</Label><Input id="product-report-to" type="date" value={to} onChange={event => setTo(event.target.value)} /></div><span className="filter-count">{invalid ? "Período inválido" : query.isLoading ? "Carregando…" : `${query.data?.sellers.length ?? 0} vendedores`}</span></div>
-    {invalid && <div className="inline-alert" role="alert">A data inicial não pode ser posterior à final.</div>}{query.isError && <QueryError message="Relatório indisponível." retry={() => query.refetch()} />}
-    <div className="stats-grid report-stats"><article className="stat-card"><span>Vendas de produtos</span><strong>{query.isLoading || query.isError ? "—" : money(totalSales)}</strong></article><article className="stat-card stat-card-yellow"><span>Comissões registradas</span><strong>{query.isLoading || query.isError ? "—" : money(totalCommission)}</strong></article></div>
-    <section className="panel"><div className="table-scroll" role="region" aria-label="Resumo de vendas e comissões por vendedor" tabIndex={0}><table className="data-table"><thead><tr><th>Vendedor</th><th>Unidades</th><th>Vendas</th><th>Comissões</th></tr></thead><tbody>{query.data?.sellers.map(seller => <tr key={seller.employeeId}><td>{seller.sellerName}</td><td>{seller.quantity}</td><td>{money(seller.salesCents)}</td><td>{money(seller.commissionCents)}</td></tr>)}{query.data?.sellers.length === 0 && <tr><td colSpan={4}>Nenhuma venda de produto no período.</td></tr>}</tbody></table></div></section>
-    <section className="panel"><h3>Vendas registradas no período</h3><div className="table-scroll" role="region" aria-label="Itens de vendas de produtos" tabIndex={0}><table className="data-table"><thead><tr><th>Data / turno</th><th>Vendedor</th><th>Produto</th><th>Qtd.</th><th>Total</th><th>Comissão</th><th>Ação</th></tr></thead><tbody>{query.data?.sales.map((row, index) => <tr key={`${row.id}-${row.item.id}-${index}`}><td>{new Date(`${row.date}T12:00:00`).toLocaleDateString("pt-BR")} · {shiftOptions.find(item => item.value === row.shift)?.label}</td><td>{row.sellerName}</td><td><strong>{row.item.nameSnapshot}</strong><small className="product-table-sub">{row.item.barcodeSnapshot}</small></td><td>{row.item.quantity}</td><td>{money(row.item.totalCents)}</td><td>{money(row.commissionCents)}</td><td><Button type="button" variant="outline" size="sm" disabled={cancel.isPending} onClick={() => { const reason = window.prompt("Informe o motivo obrigatório do cancelamento (mínimo 5 caracteres):"); if (reason && reason.trim().length >= 5) cancel.mutate({ id: row.id, reason }); else if (reason !== null) toast.error("O motivo deve ter pelo menos 5 caracteres."); }}>Cancelar</Button></td></tr>)}{query.data?.sales.length === 0 && <tr><td colSpan={7}>Nenhuma venda registrada.</td></tr>}</tbody></table></div></section>
+  return <div className="management-workspace commission-report-workspace">
+    <div className="product-section-heading"><div><span className="eyebrow">ANÁLISE GERENCIAL</span><h2>Vendas e comissões</h2><p>Comissões congeladas em cada venda, agrupadas pelo funcionário vinculado à conta no momento do registro.</p></div></div>
+    <PeriodControls period={period} />
+    <div className="panel commission-switch-panel"><div><span className="eyebrow">CONFIGURAÇÃO POR UNIDADE</span><h3>Comissões de produtos</h3><p>Ao ativar, aplica-se às próximas vendas. Registros passados permanecem inalterados.</p></div><label className="switch-control"><input type="checkbox" checked={commission.data?.enabled ?? false} disabled={commission.isLoading || commission.isError || setEnabled.isPending} onChange={event => setEnabled.mutate({ enabled: event.target.checked })} /><span>{commission.isLoading ? "Carregando…" : commission.isError ? "Indisponível" : commission.data?.enabled ? "Ativada" : "Desativada"}</span></label></div>
+    {query.isLoading && !period.invalid && <div className="product-empty-state">Carregando vendas e comissões…</div>}
+    {query.isError && <QueryError message="Relatório indisponível." retry={() => query.refetch()} />}
+    {query.data && !query.isError && !period.invalid && <>
+      <div className="stats-grid report-stats"><article className="stat-card"><span>Vendas de produtos</span><strong>{money(totalSales)}</strong></article><article className="stat-card stat-card-yellow"><span>Comissões registradas</span><strong>{money(totalCommission)}</strong></article></div>
+      <section className="panel"><div className="product-section-heading"><div><h3>Resultado por vendedor</h3><p>Totais consolidados no período.</p></div></div><div className="table-scroll" role="region" aria-label="Resumo de vendas e comissões por vendedor" tabIndex={0}><table className="data-table"><thead><tr><th>Vendedor</th><th>Unidades</th><th>Vendas</th><th>Comissões</th></tr></thead><tbody>{query.data.sellers.map(seller => <tr key={seller.employeeId}><td><strong>{seller.sellerName}</strong></td><td>{seller.quantity}</td><td>{money(seller.salesCents)}</td><td>{money(seller.commissionCents)}</td></tr>)}{query.data.sellers.length === 0 && <tr><td colSpan={4}>Nenhuma venda de produto no período.</td></tr>}</tbody></table></div></section>
+      <section className="panel"><div className="product-section-heading"><div><h3>Vendas registradas no período</h3><p>O total apresentado corresponde ao item desta linha.</p></div></div><div className="table-scroll" role="region" aria-label="Itens de vendas de produtos" tabIndex={0}><table className="data-table"><thead><tr><th>Data / turno</th><th>Vendedor</th><th>Produto</th><th>Qtd.</th><th>Total</th><th>Comissão</th><th>Ação</th></tr></thead><tbody>{query.data.sales.map((row, index) => <tr key={`${row.id}-${row.item.id}-${index}`}><td>{new Date(`${row.date}T12:00:00`).toLocaleDateString("pt-BR")} · {shiftOptions.find(item => item.value === row.shift)?.label}</td><td>{row.sellerName}</td><td><strong>{row.item.nameSnapshot}</strong><small className="product-table-sub">{row.item.barcodeSnapshot}</small></td><td>{row.item.quantity}</td><td>{money(row.item.totalCents)}</td><td>{money(row.commissionCents)}</td><td><Button type="button" variant="outline" size="sm" disabled={cancel.isPending} onClick={() => { const reason = window.prompt("Informe o motivo obrigatório do cancelamento (mínimo 5 caracteres):"); if (reason && reason.trim().length >= 5) cancel.mutate({ id: row.id, reason }); else if (reason !== null) toast.error("O motivo deve ter pelo menos 5 caracteres."); }}>Cancelar</Button></td></tr>)}{query.data.sales.length === 0 && <tr><td colSpan={7}>Nenhuma venda registrada neste período.</td></tr>}</tbody></table></div></section>
+    </>}
   </div>;
 }
 
 export default function ProductSalesPage({ user, management }: { user: User; management: boolean }) {
+  const [activeTab, setActiveTab] = useState<"overview" | "catalog" | "stock" | "sales">("overview");
+  const [preset, setPreset] = useState<PeriodPreset>("month");
+  const [customFrom, setCustomFrom] = useState(() => businessDateInSaoPaulo());
+  const [customTo, setCustomTo] = useState(() => businessDateInSaoPaulo());
+  const today = businessDateInSaoPaulo();
+  const from = preset === "custom" ? customFrom : preset === "today" ? today : preset === "7days" ? shiftCalendarDate(today, -6) : `${today.slice(0, 7)}-01`;
+  const to = preset === "custom" ? customTo : today;
+  const period: SharedPeriod = { preset, setPreset: value => setPreset(value), customFrom, setCustomFrom, customTo, setCustomTo, from, to, invalid: !from || !to || from > to };
+  if (!management) return <div className="product-sales-workspace"><div className="product-page-header"><div><span className="eyebrow">VENDA RÁPIDA</span><h1>Nova venda</h1><p>Adicione os produtos, confira o total e finalize.</p></div></div><SaleRegister user={user} /></div>;
+  const tabs = [
+    { id: "overview", label: "Visão geral", icon: ChartNoAxesCombined },
+    { id: "catalog", label: "Catálogo", icon: ClipboardList },
+    { id: "stock", label: "Estoque e entradas", icon: Boxes },
+    { id: "sales", label: "Vendas e comissões", icon: ShoppingCart },
+  ] as const;
   return <div className="product-sales-workspace">
-    {management && <div className="product-page-header"><div><span className="eyebrow">PRODUTOS · OPERAÇÃO E GESTÃO</span><h1>Produtos e comissões</h1><p>Catálogo por unidade, vendas com snapshots e consulta gerencial.</p></div><Link href="/registrar-venda" className="inline-link"><Barcode size={16} /> Abrir venda</Link></div>}
-    {!management && <div className="product-page-header"><div><span className="eyebrow">VENDA RÁPIDA</span><h1>Nova venda</h1><p>Adicione os produtos, confira o total e finalize.</p></div></div>}
-    <SaleRegister user={user} />
-    {management && <><CatalogManager /><CommissionReport /></>}
+    <div className="product-page-header"><div><span className="eyebrow">PRODUTOS · OPERAÇÃO E GESTÃO</span><h1>Produtos</h1><p>Catálogo, estoque e desempenho das vendas em uma visão organizada.</p></div><Link href="/registrar-venda" className="product-register-sale"><ShoppingCart size={17} /> Registrar venda</Link></div>
+    <nav className="product-management-tabs" aria-label="Seções de produtos">{tabs.map(({ id, label, icon: Icon }) => <button type="button" key={id} className={activeTab === id ? "active" : ""} aria-current={activeTab === id ? "page" : undefined} onClick={() => setActiveTab(id)}><Icon size={17} /><span>{label}</span></button>)}</nav>
+    <main className="product-tab-content" key={activeTab}>
+      {activeTab === "overview" && <ProductOverview period={period} />}
+      {activeTab === "catalog" && <CatalogManager />}
+      {activeTab === "stock" && <StockManagement />}
+      {activeTab === "sales" && <SalesAndCommissions period={period} />}
+    </main>
   </div>;
 }

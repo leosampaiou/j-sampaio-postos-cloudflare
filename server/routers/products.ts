@@ -2,17 +2,23 @@ import { TRPCError } from "@trpc/server";
 import { and, asc, desc, eq, gte, isNotNull, isNull, lte, or } from "drizzle-orm";
 import { z } from "zod";
 import {
+  appUsers,
   auditEvents,
   closures,
   closureParticipants,
   employees,
   productSaleItems,
   productSales,
+  productStockMovements,
   products,
   unitSettings,
 } from "../../drizzle/schema.pg";
 import { businessDateInSaoPaulo, businessTimeInSaoPaulo, isValidCalendarDate, shiftInSaoPaulo } from "../../shared/businessDate";
 import { adjustTrackedStock, calculateSaleLine, sumSaleLines } from "../../shared/productSales";
+import {
+  productStockEntryInputSchema,
+  stockAfterDelta,
+} from "../../shared/productStock";
 import { managerProcedure, protectedProcedure, router } from "../_core/trpc";
 
 const MAX_INTEGER = 2_147_483_647;
@@ -45,6 +51,32 @@ function checkedDifference(value: number, message: string) {
   if (!Number.isSafeInteger(value) || Math.abs(value) > MAX_INTEGER)
     throw new TRPCError({ code: "BAD_REQUEST", message });
   return value;
+}
+
+function normalizedStockEntry(input: z.infer<typeof productStockEntryInputSchema>) {
+  return {
+    productId: input.productId,
+    quantity: input.quantity,
+    movementDate: input.movementDate,
+    unitCostCents: input.unitCostCents ?? null,
+    supplier: input.supplier?.trim() || null,
+    reference: input.reference?.trim() || null,
+    notes: input.notes?.trim() || null,
+  };
+}
+
+function stockEntryMatches(
+  movement: Pick<typeof productStockMovements.$inferSelect,
+    "productId" | "quantityDelta" | "movementDate" | "unitCostCents" | "supplier" | "reference" | "notes">,
+  input: ReturnType<typeof normalizedStockEntry>
+) {
+  return movement.productId === input.productId &&
+    movement.quantityDelta === input.quantity &&
+    movement.movementDate === input.movementDate &&
+    movement.unitCostCents === input.unitCostCents &&
+    movement.supplier === input.supplier &&
+    movement.reference === input.reference &&
+    movement.notes === input.notes;
 }
 
 export const productsRouter = router({
@@ -120,6 +152,107 @@ export const productsRouter = router({
     .orderBy(asc(products.name))
     .limit(2_000)),
 
+  stockHistory: managerProcedure.query(async ({ ctx }) => ctx.db.select({
+    id: productStockMovements.id,
+    productId: productStockMovements.productId,
+    productName: products.name,
+    barcode: products.barcode,
+    movementType: productStockMovements.movementType,
+    quantityDelta: productStockMovements.quantityDelta,
+    stockBefore: productStockMovements.stockBefore,
+    stockAfter: productStockMovements.stockAfter,
+    unitCostCents: productStockMovements.unitCostCents,
+    movementDate: productStockMovements.movementDate,
+    supplier: productStockMovements.supplier,
+    reference: productStockMovements.reference,
+    notes: productStockMovements.notes,
+    createdByName: appUsers.fullName,
+    createdAt: productStockMovements.createdAt,
+  }).from(productStockMovements)
+    .innerJoin(products, eq(productStockMovements.productId, products.id))
+    .innerJoin(appUsers, eq(productStockMovements.createdBy, appUsers.id))
+    .where(eq(productStockMovements.unitId, ctx.user.unitId))
+    .orderBy(desc(productStockMovements.createdAt), desc(productStockMovements.id))
+    .limit(300)),
+
+  recordStockEntry: managerProcedure.input(productStockEntryInputSchema)
+    .mutation(async ({ input, ctx }) => {
+      const entry = normalizedStockEntry(input);
+      const repeatedEntry = async () => {
+        const [movement] = await ctx.db.select().from(productStockMovements).where(and(
+          eq(productStockMovements.unitId, ctx.user.unitId),
+          eq(productStockMovements.idempotencyKey, input.idempotencyKey)
+        )).limit(1);
+        if (!movement) return null;
+        if (!stockEntryMatches(movement, entry))
+          throw new TRPCError({ code: "CONFLICT", message: "A chave de idempotência já foi usada com dados diferentes." });
+        return { success: true as const, repeated: true as const };
+      };
+
+      try {
+        return await ctx.db.transaction(async tx => {
+          const [existing] = await tx.select().from(productStockMovements).where(and(
+            eq(productStockMovements.unitId, ctx.user.unitId),
+            eq(productStockMovements.idempotencyKey, input.idempotencyKey)
+          )).limit(1);
+          if (existing) {
+            if (!stockEntryMatches(existing, entry))
+              throw new TRPCError({ code: "CONFLICT", message: "A chave de idempotência já foi usada com dados diferentes." });
+            return { success: true as const, repeated: true as const };
+          }
+
+          const [product] = await tx.select().from(products).where(and(
+            eq(products.id, input.productId), eq(products.unitId, ctx.user.unitId)
+          )).limit(1).for("update");
+          if (!product) throw new TRPCError({ code: "NOT_FOUND", message: "Produto não encontrado nesta unidade." });
+          const stockBefore = product.stockQuantity ?? 0;
+          let stockAfter: number;
+          try {
+            stockAfter = stockAfterDelta(stockBefore, input.quantity);
+          } catch (error) {
+            if (error instanceof RangeError)
+              throw new TRPCError({ code: "BAD_REQUEST", message: error.message });
+            throw error;
+          }
+          await tx.update(products).set({ stockQuantity: stockAfter, updatedAt: new Date() })
+            .where(eq(products.id, product.id));
+          await tx.insert(productStockMovements).values({
+            unitId: ctx.user.unitId,
+            productId: product.id,
+            movementType: "entry",
+            quantityDelta: input.quantity,
+            stockBefore,
+            stockAfter,
+            movementDate: input.movementDate,
+            unitCostCents: entry.unitCostCents,
+            supplier: entry.supplier,
+            reference: entry.reference,
+            notes: entry.notes,
+            createdBy: ctx.user.id,
+            idempotencyKey: input.idempotencyKey,
+          });
+          await tx.insert(auditEvents).values({
+            unitId: ctx.user.unitId,
+            userId: ctx.user.id,
+            targetType: "product",
+            targetId: product.id,
+            action: "product_stock_entry",
+            field: "stockQuantity",
+            beforeValue: product.stockQuantity === null ? null : String(stockBefore),
+            afterValue: String(stockAfter),
+            reason: entry.notes ?? entry.reference ?? entry.supplier,
+          });
+          return { success: true as const };
+        });
+      } catch (error) {
+        if (isUniqueViolation(error)) {
+          const repeated = await repeatedEntry();
+          if (repeated) return repeated;
+        }
+        throw error;
+      }
+    }),
+
   commissionStatus: protectedProcedure.query(async ({ ctx }) => {
     const [setting] = await ctx.db.select({ value: unitSettings.settingValue })
       .from(unitSettings).where(and(
@@ -175,6 +308,8 @@ export const productsRouter = router({
           if (previous.stockQuantity !== stockQuantity) {
             if (!input.stockReason)
               throw new TRPCError({ code: "BAD_REQUEST", message: "Informe o motivo do ajuste de estoque (mínimo 5 caracteres)." });
+            if (stockQuantity === null)
+              throw new TRPCError({ code: "CONFLICT", message: "O saldo do produto não pode ser removido por ajuste." });
             await tx.insert(auditEvents).values({
               unitId: ctx.user.unitId,
               userId: ctx.user.id,
@@ -186,6 +321,19 @@ export const productsRouter = router({
               afterValue: String(stockQuantity),
               reason: input.stockReason,
             });
+            const stockBefore = previous.stockQuantity ?? 0;
+            await tx.insert(productStockMovements).values({
+              unitId: ctx.user.unitId,
+              productId,
+              movementType: "adjustment",
+              quantityDelta: stockQuantity - stockBefore,
+              stockBefore,
+              stockAfter: stockQuantity,
+              movementDate: businessDateInSaoPaulo(),
+              notes: input.stockReason,
+              createdBy: ctx.user.id,
+              idempotencyKey: `adjustment:${productId}:${crypto.randomUUID()}`,
+            });
           }
         } else {
           const [created] = await tx.insert(products).values({
@@ -194,6 +342,19 @@ export const productsRouter = router({
             createdBy: ctx.user.id,
           }).returning({ id: products.id });
           productId = created.id;
+          if (input.stockQuantity !== undefined) {
+            await tx.insert(productStockMovements).values({
+              unitId: ctx.user.unitId,
+              productId,
+              movementType: "opening_balance",
+              quantityDelta: input.stockQuantity,
+              stockBefore: 0,
+              stockAfter: input.stockQuantity,
+              movementDate: businessDateInSaoPaulo(),
+              createdBy: ctx.user.id,
+              idempotencyKey: `opening:${productId}`,
+            });
+          }
         }
         await tx.insert(auditEvents).values({
           unitId: ctx.user.unitId,
@@ -366,8 +527,24 @@ export const productsRouter = router({
         }).returning({ id: productSales.id, totalCents: productSales.totalCents, shift: productSales.shift });
         for (const { item, product, stockDebited } of calculated) {
           if (!stockDebited) continue;
-          const stockQuantity = adjustTrackedStock(product.stockQuantity, -item.quantity)!;
+          if (product.stockQuantity === null)
+            throw new TRPCError({ code: "CONFLICT", message: "O estoque do produto deixou de ser rastreado durante a venda." });
+          const stockBefore = product.stockQuantity;
+          const stockQuantity = adjustTrackedStock(stockBefore, -item.quantity)!;
           await tx.update(products).set({ stockQuantity, updatedAt: new Date() }).where(eq(products.id, product.id));
+          await tx.insert(productStockMovements).values({
+            unitId: ctx.user.unitId,
+            productId: product.id,
+            movementType: "sale",
+            quantityDelta: -item.quantity,
+            stockBefore,
+            stockAfter: stockQuantity,
+            movementDate: input.closureDate,
+            reference: `Venda #${sale.id}`,
+            saleId: sale.id,
+            createdBy: ctx.user.id,
+            idempotencyKey: `sale:${sale.id}:product:${product.id}`,
+          });
           await tx.insert(auditEvents).values({
             unitId: ctx.user.unitId,
             userId: ctx.user.id,
@@ -502,6 +679,20 @@ export const productsRouter = router({
           throw error;
         }
         await tx.update(products).set({ stockQuantity, updatedAt: new Date() }).where(eq(products.id, product.id));
+        await tx.insert(productStockMovements).values({
+          unitId: ctx.user.unitId,
+          productId: product.id,
+          movementType: "sale_correction",
+          quantityDelta: stockQuantity - product.stockQuantity,
+          stockBefore: product.stockQuantity,
+          stockAfter: stockQuantity,
+          movementDate: sale.closureDate,
+          reference: `Venda #${sale.id}, item #${item.id}`,
+          notes: input.reason,
+          saleId: sale.id,
+          createdBy: ctx.user.id,
+          idempotencyKey: `sale-correction:${item.id}:${crypto.randomUUID()}`,
+        });
         await tx.insert(auditEvents).values({
           unitId: ctx.user.unitId,
           userId: ctx.user.id,
@@ -601,6 +792,20 @@ export const productsRouter = router({
             throw error;
           }
           await tx.update(products).set({ stockQuantity, updatedAt: new Date() }).where(eq(products.id, product.id));
+          await tx.insert(productStockMovements).values({
+            unitId: ctx.user.unitId,
+            productId: product.id,
+            movementType: "sale_reversal",
+            quantityDelta: item.quantity,
+            stockBefore: product.stockQuantity,
+            stockAfter: stockQuantity,
+            movementDate: sale.closureDate,
+            reference: `Estorno da venda #${sale.id}`,
+            notes: input.reason,
+            saleId: sale.id,
+            createdBy: ctx.user.id,
+            idempotencyKey: `sale-reversal:${sale.id}:item:${item.id}`,
+          });
           await tx.insert(auditEvents).values({
             unitId: ctx.user.unitId,
             userId: ctx.user.id,

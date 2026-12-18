@@ -88,6 +88,7 @@ import {
   Users,
   Wallet,
   X,
+  type LucideIcon,
 } from "lucide-react";
 import StockPage from "@/pages/StockPage";
 import DiscrepanciesPage from "@/pages/DiscrepanciesPage";
@@ -218,6 +219,102 @@ const nav = [
     roles: ["administrador"],
   },
 ];
+type NavItem = (typeof nav)[number];
+type NavigationEntry = NavItem | NavGroup;
+type NavGroup = {
+  id: string;
+  label: string;
+  icon: LucideIcon;
+  items: NavigationEntry[];
+};
+type NavigationSection = {
+  id: string;
+  label: string;
+  items: NavigationEntry[];
+};
+const navItem = (href: string) => nav.find(item => item.href === href)!;
+const navigationSections: NavigationSection[] = [
+  {
+    id: "routine",
+    label: "ROTINA",
+    items: [
+      navItem("/fechamento/novo"),
+      navItem("/registrar-venda"),
+      {
+        id: "closure-follow-up",
+        label: "Fechamentos e conferência",
+        icon: FileCheck2,
+        items: [navItem("/historico"), navItem("/divergencias")],
+      },
+    ],
+  },
+  {
+    id: "management",
+    label: "GESTÃO",
+    items: [
+      navItem("/produtos"),
+      navItem("/estoque"),
+      navItem("/relatorios"),
+      {
+        id: "team-access",
+        label: "Equipe e acessos",
+        icon: Users,
+        items: [navItem("/funcionarios"), navItem("/usuarios")],
+      },
+      {
+        id: "unit-audit",
+        label: "Unidade e auditoria",
+        icon: Settings,
+        items: [navItem("/configuracoes"), navItem("/auditoria")],
+      },
+    ],
+  },
+];
+const isNavGroup = (entry: NavigationEntry): entry is NavGroup =>
+  "items" in entry;
+const isNavHrefActive = (href: string, location: string) => {
+  const path = location.split(/[?#]/, 1)[0];
+  return (
+    path === href ||
+    (href !== "/" && path.startsWith(`${href}/`)) ||
+    (href === "/fechamento/novo" && path.startsWith("/fechamento"))
+  );
+};
+const isNavigationEntryVisible = (
+  entry: NavigationEntry,
+  role: User["role"]
+): boolean =>
+  isNavGroup(entry)
+    ? entry.items.some(child => isNavigationEntryVisible(child, role))
+    : entry.roles.includes(role);
+const isNavigationEntryActive = (
+  entry: NavigationEntry,
+  location: string
+): boolean =>
+  isNavGroup(entry)
+    ? entry.items.some(child => isNavigationEntryActive(child, location))
+    : isNavHrefActive(entry.href, location);
+const activeGroupIds = (
+  entry: NavigationEntry,
+  location: string
+): string[] => {
+  if (!isNavGroup(entry) || !isNavigationEntryActive(entry, location)) return [];
+  return [
+    entry.id,
+    ...entry.items.flatMap(child => activeGroupIds(child, location)),
+  ];
+};
+const activeSectionGroupIds = (
+  section: NavigationSection,
+  location: string
+) => {
+  if (!section.items.some(item => isNavigationEntryActive(item, location)))
+    return [];
+  return [
+    section.id,
+    ...section.items.flatMap(entry => activeGroupIds(entry, location)),
+  ];
+};
 const roleLabel = (r: string) =>
   (
     ({
@@ -237,6 +334,9 @@ export default function Home({
   const [location, setLocation] = useLocation();
   const [mobileOpen, setMobileOpen] = useState(false);
   const [moreOpen, setMoreOpen] = useState(false);
+  const [expandedNavGroups, setExpandedNavGroups] = useState<Record<string, boolean>>({
+    routine: true,
+  });
   const [online, setOnline] = useState(navigator.onLine);
   const settings = trpc.settings.get.useQuery();
   const offlineSync = trpc.closures.saveDraft.useMutation();
@@ -281,31 +381,126 @@ export default function Home({
     };
   }, [user.id, offlineSync.mutateAsync, utils]);
   const permitted = nav.filter(n => n.roles.includes(user.role));
-  const primaryNav = permitted.filter(item =>
-    ["/", "/fechamento/novo", "/registrar-venda", "/historico", "/divergencias"].includes(item.href)
+  const visibleNavigationSections = useMemo(
+    () =>
+      navigationSections
+        .map(section => ({
+          ...section,
+          items: section.items.filter(item =>
+            isNavigationEntryVisible(item, user.role)
+          ),
+        }))
+        .filter(section => section.items.length > 0),
+    [user.role]
   );
-  const managementNav = permitted.filter(item => !primaryNav.includes(item));
-  const renderNavItems = (items: typeof permitted) =>
-    items.map(item => {
-      const Icon = item.icon;
-      const active =
-        location === item.href ||
-        (item.href === "/fechamento/novo" &&
-          location.startsWith("/fechamento"));
-      return (
-        <Link
-          key={item.href}
-          href={item.href}
-          className={`nav-link ${active ? "active" : ""}`}
-          aria-current={active ? "page" : undefined}
-          onClick={() => setMobileOpen(false)}
-        >
-          <Icon size={18} />
-          <span>{item.label}</span>
-          {active && <span className="active-mark" />}
-        </Link>
-      );
+  const activeNavGroups = useMemo(
+    () =>
+      visibleNavigationSections.flatMap(section =>
+        activeSectionGroupIds(section, location)
+      ),
+    [visibleNavigationSections, location]
+  );
+  useEffect(() => {
+    if (activeNavGroups.length === 0) return;
+    setExpandedNavGroups(current => {
+      if (activeNavGroups.every(id => current[id])) return current;
+      return {
+        ...current,
+        ...Object.fromEntries(activeNavGroups.map(id => [id, true])),
+      };
     });
+  }, [activeNavGroups]);
+  const toggleNavGroup = (id: string) =>
+    setExpandedNavGroups(current => ({ ...current, [id]: !current[id] }));
+  const renderNavEntry = (entry: NavigationEntry): React.ReactNode => {
+    if (isNavGroup(entry)) {
+      const Icon = entry.icon;
+      const open = Boolean(expandedNavGroups[entry.id]);
+      const active = isNavigationEntryActive(entry, location);
+      const visibleItems = entry.items.filter(item =>
+        isNavigationEntryVisible(item, user.role)
+      );
+      return (
+        <div className="nav-group" key={entry.id}>
+          <button
+            type="button"
+            className={`nav-group-toggle ${active ? "active" : ""}`}
+            aria-expanded={open}
+            aria-controls={`nav-group-${entry.id}`}
+            onClick={() => toggleNavGroup(entry.id)}
+          >
+            <Icon size={18} aria-hidden="true" />
+            <span>{entry.label}</span>
+            <ChevronDown
+              className={`nav-group-chevron ${open ? "open" : ""}`}
+              size={15}
+              aria-hidden="true"
+            />
+          </button>
+          <div
+            id={`nav-group-${entry.id}`}
+            className="nav-group-items"
+            hidden={!open}
+          >
+            {visibleItems.map(renderNavEntry)}
+          </div>
+        </div>
+      );
+    }
+    const Icon = entry.icon;
+    const active = isNavHrefActive(entry.href, location);
+    const primaryAction = ["/fechamento/novo", "/registrar-venda"].includes(
+      entry.href
+    );
+    return (
+      <Link
+        key={entry.href}
+        href={entry.href}
+        className={`nav-link ${active ? "active" : ""} ${primaryAction ? "nav-link-primary-action" : ""}`}
+        aria-current={active ? "page" : undefined}
+        onClick={() => {
+          setMobileOpen(false);
+          setMoreOpen(false);
+        }}
+      >
+        <Icon size={18} />
+        <span>{entry.label}</span>
+        {active && <span className="active-mark" />}
+      </Link>
+    );
+  };
+  const renderSection = (section: NavigationSection) => {
+    const open = Boolean(expandedNavGroups[section.id]);
+    const active = section.items.some(item =>
+      isNavigationEntryActive(item, location)
+    );
+    return (
+      <div className="nav-section" key={section.id}>
+        <button
+          type="button"
+          className={`nav-caption nav-section-toggle ${section.id === "management" ? "nav-caption-secondary" : ""} ${active ? "has-active" : ""}`}
+          aria-expanded={open}
+          aria-controls={`nav-section-${section.id}`}
+          onClick={() => toggleNavGroup(section.id)}
+        >
+          <span>{section.label}</span>
+          <ChevronDown
+            className={`nav-section-chevron ${open ? "open" : ""}`}
+            size={15}
+            aria-hidden="true"
+          />
+        </button>
+        <nav
+          id={`nav-section-${section.id}`}
+          className="side-nav"
+          aria-label={section.label === "ROTINA" ? "Rotina" : "Gestão"}
+          hidden={!open}
+        >
+          {section.items.map(renderNavEntry)}
+        </nav>
+      </div>
+    );
+  };
   const mobileNavItems =
     user.role === "frentista"
       ? [
@@ -324,7 +519,8 @@ export default function Home({
         ];
   const mobileNavHrefs = new Set(mobileNavItems.map(item => item.href));
   const moreNavActive = permitted.some(
-    item => item.href === location && !mobileNavHrefs.has(item.href)
+    item =>
+      isNavHrefActive(item.href, location) && !mobileNavHrefs.has(item.href)
   );
   const pageTitle =
     permitted.find(n => n.href === location)?.label ??
@@ -387,14 +583,10 @@ export default function Home({
           {settings.data?.unit?.tradeName ?? "J SAMPAIO POSTOS"}
           <ChevronDown size={14} />
         </div>
-        <span className="nav-caption">ROTINA</span>
-        <nav className="side-nav">{renderNavItems(primaryNav)}</nav>
-        {managementNav.length > 0 && (
-          <>
-            <span className="nav-caption nav-caption-secondary">GESTÃO</span>
-            <nav className="side-nav">{renderNavItems(managementNav)}</nav>
-          </>
-        )}
+        {permitted
+          .filter(item => item.href === "/")
+          .map(item => renderNavEntry(item))}
+        {visibleNavigationSections.map(renderSection)}
         <div className="sidebar-bottom">
           <div className={`connection-chip ${online ? "online" : "offline"}`}>
             <span />
@@ -522,7 +714,9 @@ export default function Home({
                   <Link
                     key={item.href}
                     href={item.href}
+                    className={isNavHrefActive(item.href, location) ? "active" : ""}
                     role="menuitem"
+                    aria-current={isNavHrefActive(item.href, location) ? "page" : undefined}
                     onClick={() => setMoreOpen(false)}
                   >
                     <Icon size={17} />

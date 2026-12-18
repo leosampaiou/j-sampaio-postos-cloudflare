@@ -77,8 +77,85 @@ body {
 .redesign-shell .nav-caption-secondary {
   margin-top: 24px;
 }
+.redesign-shell .nav-section-toggle {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  width: 100%;
+  min-height: 30px;
+  border: 0;
+  border-radius: 8px;
+  background: transparent;
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
+}
+.redesign-shell .nav-section-toggle:hover,
+.redesign-shell .nav-section-toggle.has-active {
+  color: #dce8f7;
+}
+.redesign-shell .nav-section-chevron,
+.redesign-shell .nav-group-chevron {
+  flex: 0 0 auto;
+  transition: transform 160ms ease;
+}
+.redesign-shell .nav-section-chevron.open,
+.redesign-shell .nav-group-chevron.open {
+  transform: rotate(180deg);
+}
+.redesign-shell .nav-section-toggle:focus-visible,
+.redesign-shell .nav-group-toggle:focus-visible {
+  outline: 2px solid var(--brand-gold);
+  outline-offset: 2px;
+}
 .redesign-shell .side-nav {
   gap: 5px;
+}
+.redesign-shell .side-nav[hidden],
+.redesign-shell .nav-group-items[hidden] {
+  display: none;
+}
+.redesign-shell .nav-group-toggle {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  width: 100%;
+  min-height: 46px;
+  padding: 0 13px;
+  border: 0;
+  border-radius: 11px;
+  color: #c6d3e4;
+  background: transparent;
+  font: inherit;
+  font-size: 0.82rem;
+  font-weight: 600;
+  text-align: left;
+  cursor: pointer;
+  transition: background 0.16s, color 0.16s;
+}
+.redesign-shell .nav-group-toggle > span {
+  flex: 1;
+}
+.redesign-shell .nav-group-toggle:hover,
+.redesign-shell .nav-group-toggle.active {
+  color: #fff;
+  background: #ffffff12;
+}
+.redesign-shell .nav-group-toggle.active > svg:first-child {
+  color: var(--brand-gold);
+}
+.redesign-shell .nav-group-items {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  margin: 2px 0 5px 14px;
+  padding-left: 9px;
+  border-left: 1px solid #ffffff26;
+}
+.redesign-shell .nav-group-items > .nav-link {
+  min-height: 42px;
+  padding-inline: 10px;
+  font-size: 0.78rem;
 }
 .redesign-shell .nav-link {
   min-height: 46px;
@@ -99,8 +176,23 @@ body {
 .redesign-shell .nav-link.active svg {
   color: var(--brand-gold);
 }
+.redesign-shell .nav-link-primary-action:not(.active) {
+  color: #f5f8fc;
+  background: #ffffff0b;
+  font-weight: 700;
+}
+.redesign-shell .nav-link-primary-action:not(.active) svg {
+  color: var(--brand-gold);
+}
+.redesign-shell .nav-link-primary-action:not(.active):hover {
+  background: #ffffff18;
+}
 .redesign-shell .active-mark {
   display: none;
+}
+.redesign-shell .mobile-more-menu a.active {
+  color: var(--brand-ink);
+  background: #eef2f8;
 }
 .redesign-shell .connection-chip {
   color: #e1eaf6;

@@ -19,6 +19,7 @@ import {
   businessDateInSaoPaulo,
   isValidCalendarDate,
 } from "../shared/businessDate";
+import { calculateClosureDifferenceCents } from "../shared/closureFinancials";
 import {
   appSessions,
   appUsers,
@@ -716,6 +717,7 @@ const closureInput = z
     employeeId: positiveIntegerSchema,
     responsibleName: z.string().trim().min(2).max(160),
     notes: z.string().max(4000).default(""),
+    notesReceiptsCents: integerSchema.min(0).max(100000000).default(0),
     changeReason: z.string().trim().max(1000).optional(),
     employeeConfirmed: z.boolean(),
     responsibleConfirmed: z.boolean(),
@@ -788,6 +790,16 @@ const closureInput = z
         path: ["payments"],
         message:
           "Informe exatamente uma modalidade de cada forma de recebimento.",
+      });
+    if (
+      input.notesReceiptsCents >
+      input.payments.reduce((sum, payment) => sum + payment.amountCents, 0)
+    )
+      ctx.addIssue({
+        code: z.ZodIssueCode.custom,
+        path: ["notesReceiptsCents"],
+        message:
+          "O valor das notas recebidas deve estar incluído no total dos meios de pagamento.",
       });
   });
 
@@ -1402,7 +1414,12 @@ const closuresRouter = router({
         "O total recebido excede o limite inteiro permitido pelo PostgreSQL."
       );
       const differenceCents = checkedInteger(
-        receivedCents - salesCents - productSalesCents,
+        calculateClosureDifferenceCents({
+          receivedCents,
+          notesReceiptsCents: input.notesReceiptsCents,
+          salesCents,
+          productSalesCents,
+        }),
         "A diferença calculada excede o limite inteiro permitido pelo PostgreSQL."
       );
       const result = classify(differenceCents, toleranceCents);
@@ -1477,6 +1494,11 @@ const closuresRouter = router({
           productSalesCents
         );
         recordChange("receivedCents", existing.receivedCents, receivedCents);
+        recordChange(
+          "notesReceiptsCents",
+          existing.notesReceiptsCents,
+          input.notesReceiptsCents
+        );
         recordChange(
           "differenceCents",
           existing.differenceCents,
@@ -1563,6 +1585,7 @@ const closuresRouter = router({
                 salesCents,
                 productSalesCents,
                 receivedCents,
+                notesReceiptsCents: input.notesReceiptsCents,
                 differenceCents,
                 toleranceCents,
                 result,
@@ -1635,6 +1658,7 @@ const closuresRouter = router({
           productSalesCents,
           expectedSalesCents: salesCents + productSalesCents,
           receivedCents,
+          notesReceiptsCents: input.notesReceiptsCents,
           differenceCents,
           result,
         };
@@ -1657,6 +1681,7 @@ const closuresRouter = router({
               salesCents,
               productSalesCents,
               receivedCents,
+              notesReceiptsCents: input.notesReceiptsCents,
               differenceCents,
               toleranceCents,
               notes: input.notes,
@@ -1713,6 +1738,7 @@ const closuresRouter = router({
         productSalesCents,
         expectedSalesCents: salesCents + productSalesCents,
         receivedCents,
+        notesReceiptsCents: input.notesReceiptsCents,
         differenceCents,
         result,
       };
@@ -1790,7 +1816,12 @@ const closuresRouter = router({
           "O total de produtos excede o limite inteiro permitido pelo PostgreSQL."
         );
         const differenceCents = checkedInteger(
-          closure.receivedCents - closure.salesCents - productSalesCents,
+          calculateClosureDifferenceCents({
+            receivedCents: closure.receivedCents,
+            notesReceiptsCents: closure.notesReceiptsCents,
+            salesCents: closure.salesCents,
+            productSalesCents,
+          }),
           "A diferença calculada excede o limite inteiro permitido pelo PostgreSQL."
         );
         const status: "aguardando_conferencia" | "finalizado" =
@@ -1989,7 +2020,12 @@ const closuresRouter = router({
           "O total de produtos excede o limite inteiro permitido pelo PostgreSQL."
         );
         const differenceCents = checkedInteger(
-          closure.receivedCents - closure.salesCents - productSalesCents,
+          calculateClosureDifferenceCents({
+            receivedCents: closure.receivedCents,
+            notesReceiptsCents: closure.notesReceiptsCents,
+            salesCents: closure.salesCents,
+            productSalesCents,
+          }),
           "A diferença calculada excede o limite inteiro permitido pelo PostgreSQL."
         );
         await tx

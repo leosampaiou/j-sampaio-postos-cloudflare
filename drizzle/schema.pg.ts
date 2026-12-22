@@ -242,6 +242,7 @@ export const closures = pgTable(
     salesCents: integer("salesCents").default(0).notNull(),
     productSalesCents: integer("productSalesCents").default(0).notNull(),
     receivedCents: integer("receivedCents").default(0).notNull(),
+    notesReceiptsCents: integer("notesReceiptsCents").default(0).notNull(),
     differenceCents: integer("differenceCents").default(0).notNull(),
     toleranceCents: integer("toleranceCents").default(0).notNull(),
     notes: text("notes"),

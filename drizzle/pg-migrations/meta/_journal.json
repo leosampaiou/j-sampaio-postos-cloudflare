@@ -43,6 +43,13 @@
       "when": 1797556986138,
       "tag": "0005_product_stock_ledger",
       "breakpoints": true
+    },
+    {
+      "idx": 6,
+      "version": "7",
+      "when": 1797953456057,
+      "tag": "0006_closure_notes_receipts",
+      "breakpoints": true
     }
   ]
 }

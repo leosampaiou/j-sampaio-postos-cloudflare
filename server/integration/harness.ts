@@ -158,6 +158,13 @@ export async function resetIntegrationDatabase(
     );
     if (!productStockMovementsExists)
       await applyMigration(client, "0005_product_stock_ledger.sql");
+    const [{ notesReceiptsExists }] = await client.unsafe<
+      { notesReceiptsExists: string | null }[]
+    >(
+      `select column_name as "notesReceiptsExists" from information_schema.columns where table_schema = 'public' and table_name = 'closures' and column_name = 'notesReceiptsCents' limit 1`
+    );
+    if (!notesReceiptsExists)
+      await applyMigration(client, "0006_closure_notes_receipts.sql");
     const tables = TABLES.map(table => `"${table}"`).join(", ");
     await client.unsafe(`TRUNCATE TABLE ${tables} RESTART IDENTITY CASCADE`);
   } finally {

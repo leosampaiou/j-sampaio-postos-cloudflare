@@ -8,7 +8,8 @@ const closure: ClosurePrintInput = {
   employeeName: "Frentista Teste",
   responsibleName: "Responsável Teste",
   salesCents: 120000,
-  receivedCents: 120500,
+  receivedCents: 145500,
+  notesReceiptsCents: 25000,
   differenceCents: 500,
   notes: "Observação <script>alert('x')</script>",
   employeeConfirmed: true,
@@ -64,7 +65,7 @@ const closure: ClosurePrintInput = {
   ],
   payments: [
     { method: "dinheiro", amountCents: 30000 },
-    { method: "pix", amountCents: 30500 },
+    { method: "pix", amountCents: 55500 },
     { method: "debito", amountCents: 30000 },
     { method: "credito", amountCents: 30000 },
   ],
@@ -88,6 +89,10 @@ describe("closure print document", () => {
       expect(html).toContain(method);
     expect(html).toContain("Total de vendas");
     expect(html).toContain("Total recebido");
+    expect(html).toContain(
+      "Notas/faturas anteriores recebidas (incluídas no total)"
+    );
+    expect(html).toContain("250,00");
     expect(html).toContain("Diferença registrada");
     expect(html).toContain("Resultado: SOBRA");
     expect(html).toContain(
@@ -103,10 +108,12 @@ describe("closure print document", () => {
       ...closure,
       nozzles: [],
       payments: [],
+      notesReceiptsCents: undefined,
       notes: "",
     });
     expect(html).toContain("Nenhuma leitura persistida neste fechamento.");
     expect(html).toContain("Nenhum recebimento persistido.");
+    expect(html).toContain("Notas/faturas anteriores recebidas (incluídas no total)");
     expect(html).toContain("Nenhuma observação registrada.");
   });
 });

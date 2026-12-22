@@ -8,6 +8,7 @@ export type OfflineDraftPayload = {
   notes: string;
   employeeConfirmed: boolean;
   responsibleConfirmed: boolean;
+  notesReceiptsCents?: number;
   nozzles: Array<{
     pumpId: number;
     initialReading: string;

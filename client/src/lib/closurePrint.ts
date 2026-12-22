@@ -8,6 +8,7 @@ export type ClosurePrintInput = {
   responsibleName: string;
   salesCents: number;
   receivedCents: number;
+  notesReceiptsCents?: number;
   differenceCents: number;
   notes?: string | null;
   employeeConfirmed?: boolean;
@@ -217,7 +218,7 @@ export function buildClosurePrintHtml(closure: ClosurePrintInput, origin = "") {
   <div class="table-wrap"><table><thead><tr><th>Bico</th><th>Combustível</th><th>Leitura inicial</th><th>Leitura final</th><th>Litros</th><th>Preço/L</th><th>Valor</th></tr></thead><tbody>${nozzleRows || '<tr><td colspan="7">Nenhuma leitura persistida neste fechamento.</td></tr>'}</tbody></table></div>
   <div class="summary-grid">
     <section><h2>Resumo por combustível</h2><table><thead><tr><th>Combustível</th><th class="numeric">Litros</th><th class="numeric">Vendas</th></tr></thead><tbody>${fuelRows || '<tr><td colspan="3">Sem leituras de bicos neste registro.</td></tr>'}</tbody></table><div class="total-box"><div class="total-row"><span>Total de vendas</span><strong>${escapeHtml(money(closure.salesCents))}</strong></div><div class="total-row"><span>Litros totais registrados</span><strong>${escapeHtml(liters(nozzles.reduce((sum, nozzle) => sum + asNumber(nozzle.liters), 0)))}</strong></div></div></section>
-    <section><h2>Recebimentos por modalidade</h2><table><thead><tr><th>Modalidade</th><th class="numeric">Valor</th></tr></thead><tbody>${paymentRows || '<tr><td colspan="2">Nenhum recebimento persistido.</td></tr>'}</tbody></table><div class="total-box"><div class="total-row"><span>Total recebido</span><strong>${escapeHtml(money(closure.receivedCents))}</strong></div><div class="total-row"><span>Diferença registrada</span><strong>${escapeHtml(money(closure.differenceCents))}</strong></div><div class="result ${resultTone}">Resultado: ${escapeHtml(result)}</div></div></section>
+    <section><h2>Recebimentos por modalidade</h2><table><thead><tr><th>Modalidade</th><th class="numeric">Valor</th></tr></thead><tbody>${paymentRows || '<tr><td colspan="2">Nenhum recebimento persistido.</td></tr>'}</tbody></table><div class="total-box"><div class="total-row"><span>Total recebido</span><strong>${escapeHtml(money(closure.receivedCents))}</strong></div><div class="total-row"><span>Notas/faturas anteriores recebidas (incluídas no total)</span><strong>${escapeHtml(money(closure.notesReceiptsCents ?? 0))}</strong></div><div class="total-row"><span>Diferença registrada</span><strong>${escapeHtml(money(closure.differenceCents))}</strong></div><div class="result ${resultTone}">Resultado: ${escapeHtml(result)}</div></div></section>
   </div>
   <h2>Observações e ocorrências</h2>
   <p class="notes">${escapeHtml(closure.notes || "Nenhuma observação registrada.")}</p>

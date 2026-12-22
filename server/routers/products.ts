@@ -14,6 +14,7 @@ import {
   unitSettings,
 } from "../../drizzle/schema.pg";
 import { businessDateInSaoPaulo, businessTimeInSaoPaulo, isValidCalendarDate, shiftInSaoPaulo } from "../../shared/businessDate";
+import { calculateClosureDifferenceCents } from "../../shared/closureFinancials";
 import { adjustTrackedStock, calculateSaleLine, sumSaleLines } from "../../shared/productSales";
 import {
   productStockEntryInputSchema,
@@ -582,7 +583,12 @@ export const productsRouter = router({
             "O total de produtos do fechamento excede o limite permitido."
           );
           const differenceCents = checkedDifference(
-            closure.receivedCents - closure.salesCents - productSalesCents,
+            calculateClosureDifferenceCents({
+              receivedCents: closure.receivedCents,
+              notesReceiptsCents: closure.notesReceiptsCents,
+              salesCents: closure.salesCents,
+              productSalesCents,
+            }),
             "A diferença do fechamento excede o limite permitido."
           );
           await tx.update(closures).set({
@@ -737,7 +743,12 @@ export const productsRouter = router({
         "O total de produtos do fechamento excede o limite permitido."
       );
       const differenceCents = checkedDifference(
-        closure.receivedCents - closure.salesCents - productSalesCents,
+        calculateClosureDifferenceCents({
+          receivedCents: closure.receivedCents,
+          notesReceiptsCents: closure.notesReceiptsCents,
+          salesCents: closure.salesCents,
+          productSalesCents,
+        }),
         "A diferença do fechamento excede o limite permitido."
       );
       const now = new Date();
@@ -829,7 +840,12 @@ export const productsRouter = router({
             "O total de produtos do fechamento excede o limite permitido."
           );
           const differenceCents = checkedDifference(
-            closure.receivedCents - closure.salesCents - productSalesCents,
+            calculateClosureDifferenceCents({
+              receivedCents: closure.receivedCents,
+              notesReceiptsCents: closure.notesReceiptsCents,
+              salesCents: closure.salesCents,
+              productSalesCents,
+            }),
             "A diferença do fechamento excede o limite permitido."
           );
           await tx.update(closures).set({

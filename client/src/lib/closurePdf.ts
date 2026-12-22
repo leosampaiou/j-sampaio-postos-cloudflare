@@ -241,6 +241,14 @@ export async function createClosurePdf(closure: any) {
   doc.setFontSize(10);
   doc.text(`TOTAL RECEBIDO: ${money(closure.receivedCents)}`, 108, y);
   y += 7;
+  doc.setFontSize(8);
+  doc.text(
+    `NOTAS/FATURAS ANTERIORES (INCLUÍDAS NO TOTAL): ${money(closure.notesReceiptsCents ?? 0)}`,
+    108,
+    y
+  );
+  y += 7;
+  doc.setFontSize(10);
   doc.text(
     `DIFERENÇA: ${money(closure.differenceCents)}   •   ${result}`,
     108,
@@ -304,7 +312,7 @@ export async function createClosurePdf(closure: any) {
   return {
     doc,
     filename: `Fechamento_J_Sampaio_Postos_${day}_${shift}.pdf`,
-    message: `Olá! Segue o fechamento do ${brandName}.\n\nData: ${new Date(`${closure.closureDate}T12:00:00`).toLocaleDateString("pt-BR")}\nTurno: ${shiftNames[closure.shift]}\nFrentista: ${closure.employeeName}\n\nVendas de combustível: ${money(fuelSalesCents)}\nVendas de produtos: ${money(productSalesCents)}\n${productLines}\nTotal geral esperado: ${money(totalSalesCents)}\nTotal recebido: ${money(closure.receivedCents)}\nDiferença: ${money(closure.differenceCents)}\nResultado: ${result}\n\nSegue em anexo o relatório completo do fechamento.`,
+    message: `Olá! Segue o fechamento do ${brandName}.\n\nData: ${new Date(`${closure.closureDate}T12:00:00`).toLocaleDateString("pt-BR")}\nTurno: ${shiftNames[closure.shift]}\nFrentista: ${closure.employeeName}\n\nVendas de combustível: ${money(fuelSalesCents)}\nVendas de produtos: ${money(productSalesCents)}\n${productLines}\nTotal geral esperado: ${money(totalSalesCents)}\nTotal recebido: ${money(closure.receivedCents)}\nNotas/faturas anteriores recebidas (incluídas no total): ${money(closure.notesReceiptsCents ?? 0)}\nDiferença: ${money(closure.differenceCents)}\nResultado: ${result}\n\nSegue em anexo o relatório completo do fechamento.`,
   };
 }
 

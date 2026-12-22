@@ -16,6 +16,7 @@ export async function exportReportXlsx(rows: any[]) {
     "Total esperado (R$)":
       (row.salesCents + (row.productSalesCents ?? 0)) / 100,
     "Total recebido (R$)": row.receivedCents / 100,
+    "Notas/faturas recebidas (R$)": (row.notesReceiptsCents ?? 0) / 100,
     "Diferença (R$)": row.differenceCents / 100,
     Situação:
       (
@@ -38,6 +39,7 @@ export async function exportReportXlsx(rows: any[]) {
     { wch: 20 },
     { wch: 18 },
     { wch: 18 },
+    { wch: 28 },
     { wch: 24 },
   ];
   const wb = XLSX.utils.book_new();

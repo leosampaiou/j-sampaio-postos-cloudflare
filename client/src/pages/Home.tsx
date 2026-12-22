@@ -7,6 +7,7 @@ import {
   shiftCalendarDate,
 } from "@shared/businessDate";
 import { parseCurrencyCents } from "@shared/currency";
+import { calculateClosureDifferenceCents } from "@shared/closureFinancials";
 import { parseReadingMilli } from "@shared/closureReadings";
 import { FuelTypeBadge } from "@/components/FuelType";
 import { Button } from "@/components/ui/button";
@@ -1357,6 +1358,7 @@ function ClosureForm({ user, closureId }: { user: User; closureId?: number }) {
   const [employeeId, setEmployeeId] = useState("");
   const [responsibleName, setResponsibleName] = useState(user.fullName);
   const [notes, setNotes] = useState("");
+  const [notesReceiptsValue, setNotesReceiptsValue] = useState("");
   const [employeeConfirmed, setEmployeeConfirmed] = useState(false);
   const [responsibleConfirmed, setResponsibleConfirmed] = useState(false);
   const [participants, setParticipants] = useState<
@@ -1445,6 +1447,9 @@ function ClosureForm({ user, closureId }: { user: User; closureId?: number }) {
     );
     setResponsibleName(saved.responsibleName);
     setNotes(saved.notes ?? "");
+    setNotesReceiptsValue(
+      saved.notesReceiptsCents ? inputCurrency(saved.notesReceiptsCents) : ""
+    );
     setEmployeeConfirmed(saved.employeeConfirmed);
     setResponsibleConfirmed(saved.responsibleConfirmed);
     setReadings(
@@ -1527,9 +1532,21 @@ function ClosureForm({ user, closureId }: { user: User; closureId?: number }) {
   const receivedCents = paymentsComplete
     ? paymentPayload.reduce((sum, payment) => sum + payment.amountCents, 0)
     : null;
+  const notesReceiptsCents = notesReceiptsValue.trim()
+    ? parseCurrencyCents(notesReceiptsValue)
+    : 0;
+  const notesReceiptsValid =
+    notesReceiptsCents !== null &&
+    receivedCents !== null &&
+    notesReceiptsCents <= receivedCents;
   const difference =
-    readingsComplete && receivedCents !== null
-      ? receivedCents - salesCents - productSalesCents
+    readingsComplete && receivedCents !== null && notesReceiptsValid
+      ? calculateClosureDifferenceCents({
+          receivedCents,
+          notesReceiptsCents,
+          salesCents,
+          productSalesCents,
+        })
       : null;
   const pendingFinancialsLabel = readingsComplete
     ? "Aguardando recebimentos"
@@ -1665,6 +1682,13 @@ function ClosureForm({ user, closureId }: { user: User; closureId?: number }) {
       setStep(3);
       return;
     }
+    if (!notesReceiptsValid || notesReceiptsCents === null) {
+      toast.error(
+        "Informe um valor válido para notas recebidas, sem superar o total dos meios de pagamento."
+      );
+      setStep(3);
+      return;
+    }
     if (send && (!employeeConfirmed || !responsibleConfirmed)) {
       toast.error("Confirme as responsabilidades na etapa final.");
       setStep(4);
@@ -1683,6 +1707,7 @@ function ClosureForm({ user, closureId }: { user: User; closureId?: number }) {
       participants: participantPayload,
       responsibleName,
       notes,
+      notesReceiptsCents,
       employeeConfirmed,
       responsibleConfirmed,
       nozzles: calculated.map(n => ({
@@ -2181,7 +2206,7 @@ function ClosureForm({ user, closureId }: { user: User; closureId?: number }) {
                 <span>03</span>
                 <div>
                   <h2>Recebimentos</h2>
-                  <p>Informe o total recebido em cada modalidade.</p>
+                  <p>Informe os recebimentos do turno por modalidade.</p>
                 </div>
               </div>
               <div className="payment-input-grid">
@@ -2221,12 +2246,53 @@ function ClosureForm({ user, closureId }: { user: User; closureId?: number }) {
                 Preencha as quatro modalidades; digite 0,00 nas que não tiveram
                 recebimento.
               </p>
+              <div className="field">
+                <Label htmlFor="notes-receipts">
+                  Notas/faturas anteriores recebidas agora
+                </Label>
+                <div className="currency-input">
+                  <span>R$</span>
+                  <Input
+                    id="notes-receipts"
+                    inputMode="decimal"
+                    value={notesReceiptsValue}
+                    placeholder="0,00"
+                    aria-describedby="notes-receipts-help"
+                    onChange={event => setNotesReceiptsValue(event.target.value)}
+                  />
+                </div>
+                <small id="notes-receipts-help">
+                  Informe somente o valor já incluído nas quatro modalidades
+                  acima. Ele será separado das vendas deste turno no cálculo da
+                  diferença; não some esse valor novamente.
+                </small>
+                {notesReceiptsCents === null && notesReceiptsValue.trim() && (
+                  <small className="text-danger" role="alert">
+                    Informe um valor válido, como 25,00.
+                  </small>
+                )}
+                {receivedCents !== null &&
+                  notesReceiptsCents !== null &&
+                  notesReceiptsCents > receivedCents && (
+                    <small className="text-danger" role="alert">
+                      Esse valor não pode superar o total dos meios de pagamento.
+                    </small>
+                  )}
+              </div>
               <div className="receipt-total">
                 <span>Total recebido</span>
                 <strong>
                   {receivedCents === null
                     ? "Modalidades pendentes"
                     : brl(receivedCents)}
+                </strong>
+              </div>
+              <div className="receipt-total">
+                <span>Desse total, notas recebidas</span>
+                <strong>
+                  {notesReceiptsCents === null
+                    ? "Valor inválido"
+                    : brl(notesReceiptsCents)}
                 </strong>
               </div>
               <div
@@ -2238,7 +2304,9 @@ function ClosureForm({ user, closureId }: { user: User; closureId?: number }) {
                     {difference !== null
                       ? `${difference > 0 ? "+" : ""}${brl(difference)}`
                       : readingsComplete
-                        ? "Preencha os recebimentos para calcular."
+                        ? receivedCents !== null && !notesReceiptsValid
+                          ? "Confira o valor das notas recebidas."
+                          : "Preencha os recebimentos para calcular."
                         : "Complete as leituras e os recebimentos para calcular."}
                   </strong>
                 </div>
@@ -2342,6 +2410,14 @@ function ClosureForm({ user, closureId }: { user: User; closureId?: number }) {
                     {receivedCents === null
                       ? "Modalidades pendentes"
                       : brl(receivedCents)}
+                  </strong>
+                </div>
+                <div className="review-row">
+                  <span>Notas/faturas anteriores (incluídas acima)</span>
+                  <strong>
+                    {notesReceiptsCents === null
+                      ? "Valor inválido"
+                      : brl(notesReceiptsCents)}
                   </strong>
                 </div>
                 <div className="review-row">
@@ -2625,6 +2701,7 @@ function ClosureTable({
                 <th>Vendas de combustível</th>
                 <th>Vendas de produtos</th>
                 <th>Recebido</th>
+                <th>Notas recebidas</th>
                 <th>Diferença</th>
                 <th>Situação</th>
                 <th />
@@ -2650,6 +2727,9 @@ function ClosureTable({
                   </td>
                   <td data-label="Recebido" className="tabular">
                     {brl(row.receivedCents)}
+                  </td>
+                  <td data-label="Notas recebidas" className="tabular">
+                    {brl(row.notesReceiptsCents ?? 0)}
                   </td>
                   <td
                     data-label="Diferença"
@@ -3298,6 +3378,10 @@ function DetailModal({
                     <b>{brl(closure.receivedCents)}</b>
                   </div>
                   <div>
+                    <span>Notas/faturas anteriores recebidas</span>
+                    <b>{brl(closure.notesReceiptsCents ?? 0)}</b>
+                  </div>
+                  <div>
                     <span>Diferença</span>
                     <b>{brl(closure.differenceCents)}</b>
                   </div>
@@ -3661,6 +3745,11 @@ function ReportsPage() {
   );
   const sales = fuelSales + productSales;
   const receipts = completed.reduce((sum, row) => sum + row.receivedCents, 0);
+  const notesReceipts = completed.reduce(
+    (sum, row) => sum + (row.notesReceiptsCents ?? 0),
+    0
+  );
+  const salesReceipts = receipts - notesReceipts;
   const discrepancies = completed.filter(
     row => row.result === "sobra" || row.result === "falta"
   );
@@ -3759,16 +3848,22 @@ function ReportsPage() {
           tone="yellow"
         />
         <StatCard
-          label="Recebimentos"
+          label="Recebimentos totais"
           value={ready ? brl(receipts) : "—"}
           icon={Wallet}
           tone="green"
         />
         <StatCard
+          label="Notas recebidas"
+          value={ready ? brl(notesReceipts) : "—"}
+          icon={FileCheck2}
+          tone="blue"
+        />
+        <StatCard
           label="Diferença líquida"
-          value={ready ? brl(receipts - sales) : "—"}
+          value={ready ? brl(salesReceipts - sales) : "—"}
           icon={Activity}
-          tone={receipts >= sales ? "yellow" : "red"}
+          tone={salesReceipts >= sales ? "yellow" : "red"}
         />
         <StatCard
           label="Fechamentos"
@@ -3804,6 +3899,7 @@ function ReportsPage() {
                   <th>Fechamentos</th>
                   <th>Vendas</th>
                   <th>Recebido</th>
+                  <th>Notas recebidas</th>
                   <th>Sobra</th>
                   <th>Falta</th>
                 </tr>
@@ -3827,6 +3923,14 @@ function ReportsPage() {
                       <td>
                         {brl(
                           group.reduce((sum, row) => sum + row.receivedCents, 0)
+                        )}
+                      </td>
+                      <td>
+                        {brl(
+                          group.reduce(
+                            (sum, row) => sum + (row.notesReceiptsCents ?? 0),
+                            0
+                          )
                         )}
                       </td>
                       <td>

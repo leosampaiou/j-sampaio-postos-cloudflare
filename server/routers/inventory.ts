@@ -31,6 +31,7 @@ import {
 import { FUEL_TYPES } from "../../shared/fuel";
 import {
   autonomyInDays,
+  billableClosureLiters,
   classifyStockHealth,
   consolidateClosureStockMovements,
   roundLiters,
@@ -201,6 +202,7 @@ export const inventoryRouter = router({
             closureId: closures.id,
             pumpId: closureNozzles.pumpId,
             liters: closureNozzles.liters,
+            nonSaleLiters: closureNozzles.nonSaleLiters,
             fuelType: closureNozzles.fuelType,
             closureDate: closures.closureDate,
             shift: closures.shift,
@@ -292,7 +294,7 @@ export const inventoryRouter = router({
               {
                 ...row,
                 finalizedAt: row.finalizedAt,
-                liters: safeNumber(row.liters),
+                liters: billableClosureLiters(row.liters, row.nonSaleLiters),
               },
             ]
           : []

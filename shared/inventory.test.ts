@@ -4,6 +4,7 @@ import {
   aggregateClosureSalesByTank,
   aggregateClosureWriteoffsByTank,
   autonomyInDays,
+  billableClosureLiters,
   calendarDaysInclusive,
   classifyStockHealth,
   consolidateClosureStockMovements,
@@ -353,6 +354,13 @@ describe("inventory estimates", () => {
 });
 
 describe("closure stock movement consolidation", () => {
+  it("counts only billed liters in sales and dashboard volume metrics", () => {
+    expect(billableClosureLiters("15.000", "2.500")).toBe(12.5);
+    expect(billableClosureLiters("15.000")).toBe(15);
+    expect(billableClosureLiters("15.000", "15.000")).toBe(0);
+    expect(billableClosureLiters("15.000", "16.000")).toBe(0);
+  });
+
   it("sums nozzle sales by compatible tank within the tank's stock period", () => {
     const totals = aggregateClosureSalesByTank([
       {

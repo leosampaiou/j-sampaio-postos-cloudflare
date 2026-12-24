@@ -69,6 +69,23 @@ export function roundLiters(value: number): number {
   return Math.round(value * 1000) / 1000;
 }
 
+export function billableClosureLiters(
+  liters: number | string,
+  nonSaleLiters: number | string = 0
+): number {
+  const measured = Number(liters);
+  const nonSale = Number(nonSaleLiters);
+  if (
+    !Number.isFinite(measured) ||
+    !Number.isFinite(nonSale) ||
+    measured <= 0 ||
+    nonSale < 0 ||
+    nonSale > measured
+  )
+    return 0;
+  return roundLiters(measured - nonSale);
+}
+
 export type ClosureTankSaleRecord = {
   tankId: number;
   liters: number | string;

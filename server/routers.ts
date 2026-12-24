@@ -20,6 +20,7 @@ import {
   isValidCalendarDate,
 } from "../shared/businessDate";
 import { calculateClosureDifferenceCents } from "../shared/closureFinancials";
+import { billableClosureLiters } from "../shared/inventory";
 import {
   appSessions,
   appUsers,
@@ -2465,6 +2466,7 @@ const analyticsRouter = router({
               closureId: closureNozzles.closureId,
               fuelType: closureNozzles.fuelType,
               liters: closureNozzles.liters,
+              nonSaleLiters: closureNozzles.nonSaleLiters,
               valueCents: closureNozzles.valueCents,
             })
             .from(closureNozzles)
@@ -2499,7 +2501,10 @@ const analyticsRouter = router({
         : [];
       const todayNozzles = today.length
         ? await db
-            .select({ liters: closureNozzles.liters })
+            .select({
+              liters: closureNozzles.liters,
+              nonSaleLiters: closureNozzles.nonSaleLiters,
+            })
             .from(closureNozzles)
             .innerJoin(closures, eq(closureNozzles.closureId, closures.id))
             .where(
@@ -2553,7 +2558,10 @@ const analyticsRouter = router({
         diesel_s10: { liters: 0, valueCents: 0 },
       };
       nozzles.forEach(n => {
-        fuelStats[n.fuelType].liters += Number(n.liters);
+        fuelStats[n.fuelType].liters += billableClosureLiters(
+          n.liters,
+          n.nonSaleLiters
+        );
         fuelStats[n.fuelType].valueCents += n.valueCents;
       });
       const paymentStats = { dinheiro: 0, pix: 0, debito: 0, credito: 0 };
@@ -2561,7 +2569,9 @@ const analyticsRouter = router({
         paymentStats[p.method] += p.amountCents;
       });
       const todayLiters = todayNozzles.reduce(
-        (sum, nozzle) => sum + Number(nozzle.liters),
+        (sum, nozzle) =>
+          sum +
+          billableClosureLiters(nozzle.liters, nozzle.nonSaleLiters),
         0
       );
       const surplusCents = all

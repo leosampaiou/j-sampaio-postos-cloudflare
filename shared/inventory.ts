@@ -72,6 +72,7 @@ export function roundLiters(value: number): number {
 export type ClosureTankSaleRecord = {
   tankId: number;
   liters: number | string;
+  nonSaleLiters?: number | string;
   fuelType: string;
   tankFuelType: string;
   closureDate: string;
@@ -84,19 +85,50 @@ export function aggregateClosureSalesByTank(
   const salesByTank = new Map<number, number>();
   for (const row of rows) {
     const liters = Number(row.liters);
+    const nonSaleLiters = Number(row.nonSaleLiters ?? 0);
+    const saleLiters = roundLiters(liters - nonSaleLiters);
     if (
       row.fuelType !== row.tankFuelType ||
       row.closureDate < row.stockStartDate ||
       !Number.isFinite(liters) ||
-      liters <= 0
+      !Number.isFinite(nonSaleLiters) ||
+      liters <= 0 ||
+      nonSaleLiters < 0 ||
+      nonSaleLiters > liters ||
+      saleLiters <= 0
     )
       continue;
     salesByTank.set(
       row.tankId,
-      roundLiters((salesByTank.get(row.tankId) ?? 0) - liters)
+      roundLiters((salesByTank.get(row.tankId) ?? 0) - saleLiters)
     );
   }
   return salesByTank;
+}
+
+export function aggregateClosureWriteoffsByTank(
+  rows: readonly ClosureTankSaleRecord[]
+): Map<number, number> {
+  const writeoffsByTank = new Map<number, number>();
+  for (const row of rows) {
+    const liters = Number(row.liters);
+    const nonSaleLiters = Number(row.nonSaleLiters ?? 0);
+    if (
+      row.fuelType !== row.tankFuelType ||
+      row.closureDate < row.stockStartDate ||
+      !Number.isFinite(liters) ||
+      !Number.isFinite(nonSaleLiters) ||
+      liters <= 0 ||
+      nonSaleLiters <= 0 ||
+      nonSaleLiters > liters
+    )
+      continue;
+    writeoffsByTank.set(
+      row.tankId,
+      roundLiters((writeoffsByTank.get(row.tankId) ?? 0) - nonSaleLiters)
+    );
+  }
+  return writeoffsByTank;
 }
 
 type ClosureStockMovement = {
@@ -142,7 +174,8 @@ export function consolidateClosureStockMovements<
       : revision
         ? `revision:${revision}`
         : `time:${new Date(movementTimestamp(row.occurredAt)).toISOString()}`;
-    const key = `${row.sourceClosureId}:${row.tankId}:${eventKey}`;
+    const component = /:component:(sale|non_sale):/.exec(row.sourceKey)?.[1] ?? "legacy";
+    const key = `${row.sourceClosureId}:${row.tankId}:${component}:${eventKey}`;
     groups.set(key, [...(groups.get(key) ?? []), row]);
   }
 

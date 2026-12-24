@@ -2,6 +2,7 @@ import { describe, expect, it } from "vitest";
 import {
   MINIMUM_AUTONOMY_SAMPLE_DAYS,
   aggregateClosureSalesByTank,
+  aggregateClosureWriteoffsByTank,
   autonomyInDays,
   calendarDaysInclusive,
   classifyStockHealth,
@@ -400,6 +401,56 @@ describe("closure stock movement consolidation", () => {
       [10, -52.125],
       [20, -14.5],
     ]);
+  });
+
+  it("splits commercial sales and non-sale writeoffs without double-deducting physical volume", () => {
+    const rows = [
+      {
+        tankId: 10,
+        liters: "15.000",
+        nonSaleLiters: "2.500",
+        fuelType: "gasolina_comum",
+        tankFuelType: "gasolina_comum",
+        closureDate: "2026-11-20",
+        stockStartDate: "2026-11-01",
+      },
+    ];
+    const sales = aggregateClosureSalesByTank(rows);
+    const writeoffs = aggregateClosureWriteoffsByTank(rows);
+
+    expect([...sales]).toEqual([[10, -12.5]]);
+    expect([...writeoffs]).toEqual([[10, -2.5]]);
+    expect([...sales.values(), ...writeoffs.values()].reduce((sum, value) => sum + value, 0)).toBe(-15);
+  });
+
+  it("keeps sale and writeoff components distinct while preserving the physical total", () => {
+    const occurredAt = new Date("2026-11-20T17:00:00.000Z");
+    const movements = consolidateClosureStockMovements([
+      {
+        id: 10,
+        tankId: 4,
+        sourceClosureId: 88,
+        sourcePumpId: null,
+        sourceKey: "closure:88:revision:1:sync:0:component:sale:tank:4",
+        movementType: "sale",
+        quantityLiters: "-12.500",
+        occurredAt,
+      },
+      {
+        id: 11,
+        tankId: 4,
+        sourceClosureId: 88,
+        sourcePumpId: null,
+        sourceKey: "closure:88:revision:1:sync:0:component:non_sale:tank:4",
+        movementType: "writeoff",
+        quantityLiters: "-2.500",
+        occurredAt,
+      },
+    ]);
+
+    expect(movements).toHaveLength(2);
+    expect(movements.map(row => row.movementType)).toEqual(["sale", "writeoff"]);
+    expect(movements.reduce((sum, row) => sum + Number(row.quantityLiters), 0)).toBe(-15);
   });
 
   it("summarizes legacy per-nozzle ledger rows by closure, tank and revision", () => {

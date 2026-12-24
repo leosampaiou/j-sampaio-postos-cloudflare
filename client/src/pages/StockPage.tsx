@@ -74,14 +74,15 @@ const movementLabel = (row: {
   movementType: string;
   sourceClosureId: number | null;
   sourcePumpId: number | null;
-}) =>
-  row.sourceClosureId !== null && row.sourcePumpId === null
-    ? row.movementType === "sale"
-      ? "Baixa consolidada do fechamento"
-      : row.movementType === "correction"
-        ? "Correção consolidada do fechamento"
-        : (movementNames[row.movementType] ?? row.movementType)
-    : (movementNames[row.movementType] ?? row.movementType);
+}) => {
+  if (row.sourceClosureId !== null && row.sourcePumpId === null) {
+    if (row.movementType === "sale") return "Baixa consolidada do fechamento";
+    if (row.movementType === "writeoff") return "Não vendidos no fechamento";
+    if (row.movementType === "correction")
+      return "Correção consolidada do fechamento";
+  }
+  return movementNames[row.movementType] ?? row.movementType;
+};
 
 export default function StockPage({ user }: { user: User }) {
   const utils = trpc.useUtils();

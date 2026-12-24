@@ -92,7 +92,9 @@ export async function createClosurePdf(closure: any) {
         "Combustível",
         "Leitura inicial",
         "Leitura final",
-        "Litros",
+        "Medidos",
+        "Não vendidos / motivo",
+        "Faturados",
         "Preço/L",
         "Valor vendido",
       ],
@@ -106,12 +108,17 @@ export async function createClosurePdf(closure: any) {
         minimumFractionDigits: 3,
         maximumFractionDigits: 3,
       }),
+      `${Number(n.nonSaleLiters ?? 0).toLocaleString("pt-BR", { minimumFractionDigits: 3, maximumFractionDigits: 3 })}${n.nonSaleReason ? `\n${n.nonSaleReason}` : ""}`,
+      Math.max(0, Number(n.liters) - Number(n.nonSaleLiters ?? 0)).toLocaleString("pt-BR", {
+        minimumFractionDigits: 3,
+        maximumFractionDigits: 3,
+      }),
       money(n.priceCents),
       money(n.valueCents),
     ]),
     theme: "grid",
-    headStyles: { fillColor: navy, fontSize: 7 },
-    bodyStyles: { fontSize: 7, cellPadding: 2 },
+    headStyles: { fillColor: navy, fontSize: 6 },
+    bodyStyles: { fontSize: 6, cellPadding: 1.5 },
     styles: { overflow: "linebreak" },
     margin: { left: 14, right: 14 },
     didParseCell: data => {
@@ -153,16 +160,21 @@ export async function createClosurePdf(closure: any) {
     doc.text(label, 16, y);
     doc.setFont("helvetica", "normal");
     doc.setTextColor(35, 45, 60);
-    const totalLiters = rows.reduce(
+    const measuredLiters = rows.reduce(
       (sum: number, row: any) => sum + Number(row.liters),
       0
     );
+    const nonSaleLiters = rows.reduce(
+      (sum: number, row: any) => sum + Number(row.nonSaleLiters ?? 0),
+      0
+    );
+    const billedLiters = Math.max(0, measuredLiters - nonSaleLiters);
     const totalSales = rows.reduce(
       (sum: number, row: any) => sum + row.valueCents,
       0
     );
     doc.text(
-      `${totalLiters.toLocaleString("pt-BR")} L  •  ${money(totalSales)}`,
+      `${measuredLiters.toLocaleString("pt-BR")} L medidos · ${nonSaleLiters.toLocaleString("pt-BR")} L não vendidos · ${billedLiters.toLocaleString("pt-BR")} L faturados · ${money(totalSales)}`,
       14 + labelWidth + 3,
       y
     );
@@ -172,7 +184,7 @@ export async function createClosurePdf(closure: any) {
   drawFuelSummary("diesel_s10", diesel);
   doc.setFont("helvetica", "bold");
   doc.text(
-    `TOTAL DE COMBUSTÍVEL: ${money(fuelSalesCents)}  •  ${(closure.nozzles ?? []).reduce((s: number, n: any) => s + Number(n.liters), 0).toLocaleString("pt-BR")} litros`,
+    `TOTAL DE COMBUSTÍVEL: ${money(fuelSalesCents)}  •  ${(closure.nozzles ?? []).reduce((s: number, n: any) => s + Number(n.liters), 0).toLocaleString("pt-BR")} L medidos · ${(closure.nozzles ?? []).reduce((s: number, n: any) => s + Number(n.nonSaleLiters ?? 0), 0).toLocaleString("pt-BR")} L não vendidos`,
     14,
     y
   );
@@ -217,7 +229,7 @@ export async function createClosurePdf(closure: any) {
   doc.setFont("helvetica", "bold");
   doc.setFontSize(9);
   doc.text(
-    `TOTAL GERAL (COMBUSTÍVEL + PRODUTOS): ${money(totalSalesCents)}  •  ${(closure.nozzles ?? []).reduce((s: number, n: any) => s + Number(n.liters), 0).toLocaleString("pt-BR")} litros de combustível`,
+    `TOTAL GERAL (COMBUSTÍVEL + PRODUTOS): ${money(totalSalesCents)}  •  ${(closure.nozzles ?? []).reduce((s: number, n: any) => s + Math.max(0, Number(n.liters) - Number(n.nonSaleLiters ?? 0)), 0).toLocaleString("pt-BR")} L de combustível faturados`,
     14,
     y
   );
@@ -309,10 +321,18 @@ export async function createClosurePdf(closure: any) {
         )
         .join("\n")
     : "Nenhuma venda de produto";
+  const measuredLitersTotal = (closure.nozzles ?? []).reduce(
+    (sum: number, nozzle: any) => sum + Number(nozzle.liters),
+    0
+  );
+  const nonSaleLitersTotal = (closure.nozzles ?? []).reduce(
+    (sum: number, nozzle: any) => sum + Number(nozzle.nonSaleLiters ?? 0),
+    0
+  );
   return {
     doc,
     filename: `Fechamento_J_Sampaio_Postos_${day}_${shift}.pdf`,
-    message: `Olá! Segue o fechamento do ${brandName}.\n\nData: ${new Date(`${closure.closureDate}T12:00:00`).toLocaleDateString("pt-BR")}\nTurno: ${shiftNames[closure.shift]}\nFrentista: ${closure.employeeName}\n\nVendas de combustível: ${money(fuelSalesCents)}\nVendas de produtos: ${money(productSalesCents)}\n${productLines}\nTotal geral esperado: ${money(totalSalesCents)}\nTotal recebido: ${money(closure.receivedCents)}\nNotas/faturas anteriores recebidas (incluídas no total): ${money(closure.notesReceiptsCents ?? 0)}\nDiferença: ${money(closure.differenceCents)}\nResultado: ${result}\n\nSegue em anexo o relatório completo do fechamento.`,
+    message: `Olá! Segue o fechamento do ${brandName}.\n\nData: ${new Date(`${closure.closureDate}T12:00:00`).toLocaleDateString("pt-BR")}\nTurno: ${shiftNames[closure.shift]}\nFrentista: ${closure.employeeName}\n\nVendas de combustível: ${money(fuelSalesCents)}\nLitros medidos: ${measuredLitersTotal.toLocaleString("pt-BR")} L\nLitros não vendidos: ${nonSaleLitersTotal.toLocaleString("pt-BR")} L\nLitros faturados: ${Math.max(0, measuredLitersTotal - nonSaleLitersTotal).toLocaleString("pt-BR")} L\nVendas de produtos: ${money(productSalesCents)}\n${productLines}\nTotal geral esperado: ${money(totalSalesCents)}\nTotal recebido: ${money(closure.receivedCents)}\nNotas/faturas anteriores recebidas (incluídas no total): ${money(closure.notesReceiptsCents ?? 0)}\nDiferença: ${money(closure.differenceCents)}\nResultado: ${result}\n\nSegue em anexo o relatório completo do fechamento.`,
   };
 }
 

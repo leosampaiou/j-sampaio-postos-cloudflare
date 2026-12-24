@@ -1365,7 +1365,15 @@ function ClosureForm({ user, closureId }: { user: User; closureId?: number }) {
     Array<{ employeeId: number; sharePercent: string }>
   >([]);
   const [readings, setReadings] = useState<
-    Record<number, { initial: string; final: string }>
+    Record<
+      number,
+      {
+        initial: string;
+        final: string;
+        nonSaleLiters?: string;
+        nonSaleReason?: string;
+      }
+    >
   >({});
   const [paymentValues, setPaymentValues] = useState({
     dinheiro: "",
@@ -1456,7 +1464,12 @@ function ClosureForm({ user, closureId }: { user: User; closureId?: number }) {
       Object.fromEntries(
         saved.nozzles.map((n: any) => [
           n.pumpId,
-          { initial: String(n.initialReading), final: String(n.finalReading) },
+          {
+            initial: String(n.initialReading),
+            final: String(n.finalReading),
+            nonSaleLiters: String(n.nonSaleLiters ?? "0"),
+            nonSaleReason: n.nonSaleReason ?? "",
+          },
         ])
       )
     );
@@ -1481,6 +1494,8 @@ function ClosureForm({ user, closureId }: { user: User; closureId?: number }) {
   const baselineByPump = new Map(
     (readingBaseline.data ?? []).map(item => [item.pumpId, item])
   );
+  const canRecordNonSale =
+    user.role === "gerente" || user.role === "administrador";
   const calculated = (pumps.data ?? []).map(p => {
     const v = readings[p.id] ?? {
       initial: closureId
@@ -1494,6 +1509,15 @@ function ClosureForm({ user, closureId }: { user: User; closureId?: number }) {
       initialMilli !== null && finalMilli !== null && finalMilli >= initialMilli
         ? finalMilli - initialMilli
         : null;
+    const nonSaleMilli = v.nonSaleLiters?.trim()
+      ? parseReadingMilli(v.nonSaleLiters)
+      : 0;
+    const billableMilli =
+      litersMilli !== null &&
+      nonSaleMilli !== null &&
+      nonSaleMilli <= litersMilli
+        ? litersMilli - nonSaleMilli
+        : null;
     const priceCents = closureId
       ? (editing.data?.nozzles.find((n: any) => n.pumpId === p.id)
           ?.priceCents ?? p.priceCents)
@@ -1505,11 +1529,14 @@ function ClosureForm({ user, closureId }: { user: User; closureId?: number }) {
       finalInput: v.final,
       initialMilli,
       finalMilli,
+      nonSaleMilli,
+      nonSaleReason: v.nonSaleReason ?? "",
       liters: litersMilli === null ? null : litersMilli / 1000,
+      billableLiters: billableMilli === null ? null : billableMilli / 1000,
       valueCents:
-        litersMilli === null
+        billableMilli === null
           ? null
-          : Math.round((litersMilli * priceCents) / 1000),
+          : Math.round((billableMilli * priceCents) / 1000),
     };
   });
   const readingsComplete =
@@ -1554,6 +1581,23 @@ function ClosureForm({ user, closureId }: { user: User; closureId?: number }) {
   const handleReading = (
     id: number,
     field: "initial" | "final",
+    value: string
+  ) =>
+    setReadings(old => ({
+      ...old,
+      [id]: {
+        ...(old[id] ?? {
+          initial: closureId
+            ? ""
+            : String(baselineByPump.get(id)?.finalReading ?? ""),
+          final: "",
+        }),
+        [field]: value,
+      },
+    }));
+  const handleNonSale = (
+    id: number,
+    field: "nonSaleLiters" | "nonSaleReason",
     value: string
   ) =>
     setReadings(old => ({
@@ -1675,6 +1719,22 @@ function ClosureForm({ user, closureId }: { user: User; closureId?: number }) {
       setStep(2);
       return;
     }
+    if (
+      canRecordNonSale &&
+      calculated.some(
+        nozzle =>
+          nozzle.nonSaleMilli === null ||
+          (nozzle.liters !== null &&
+            nozzle.nonSaleMilli > Math.round(nozzle.liters * 1000)) ||
+          (nozzle.nonSaleMilli > 0 && nozzle.nonSaleReason.trim().length < 5)
+      )
+    ) {
+      toast.error(
+        "Confira os litros não vendidos: não podem superar o volume medido e exigem um motivo de pelo menos 5 caracteres."
+      );
+      setStep(2);
+      return;
+    }
     if (!paymentsComplete) {
       toast.error(
         "Informe um valor válido em cada modalidade; digite 0,00 quando não houver recebimento."
@@ -1714,6 +1774,12 @@ function ClosureForm({ user, closureId }: { user: User; closureId?: number }) {
         pumpId: n.id,
         initialReading: n.initialInput,
         finalReading: n.finalInput,
+        ...(canRecordNonSale
+          ? {
+              nonSaleLiters: ((n.nonSaleMilli ?? 0) / 1000).toFixed(3),
+              nonSaleReason: n.nonSaleReason,
+            }
+          : {}),
       })),
       payments: paymentPayload,
     };
@@ -2089,7 +2155,9 @@ function ClosureForm({ user, closureId }: { user: User; closureId?: number }) {
                       <th>Bico / combustível</th>
                       <th>Leitura inicial</th>
                       <th>Leitura final</th>
-                      <th>Litros vendidos</th>
+                      <th>{user.role === "frentista" ? "Litros vendidos" : "Litros medidos"}</th>
+                      {canRecordNonSale && <th>Não vendidos</th>}
+                      {canRecordNonSale && <th>Litros faturados</th>}
                       <th>Preço/L</th>
                       <th>Valor</th>
                     </tr>
@@ -2154,9 +2222,38 @@ function ClosureForm({ user, closureId }: { user: User; closureId?: number }) {
                               aria-label={`Leitura final ${p.number}`}
                             />
                           </td>
-                          <td data-label="Litros vendidos" className="tabular">
+                          <td data-label={canRecordNonSale ? "Litros medidos" : "Litros vendidos"} className="tabular">
                             {calc.liters === null ? "—" : liters(calc.liters)}
                           </td>
+                          {canRecordNonSale && (
+                            <td data-label="Litros não vendidos">
+                              <Input
+                                inputMode="decimal"
+                                value={v.nonSaleLiters ?? ""}
+                                placeholder="0,000"
+                                onChange={event =>
+                                  handleNonSale(p.id, "nonSaleLiters", event.target.value)
+                                }
+                                aria-label={`Litros não vendidos no bico ${p.number}`}
+                              />
+                              <Input
+                                value={v.nonSaleReason ?? ""}
+                                placeholder="Motivo, se houver"
+                                maxLength={1000}
+                                onChange={event =>
+                                  handleNonSale(p.id, "nonSaleReason", event.target.value)
+                                }
+                                aria-label={`Motivo dos litros não vendidos no bico ${p.number}`}
+                              />
+                            </td>
+                          )}
+                          {canRecordNonSale && (
+                            <td data-label="Litros faturados" className="tabular">
+                              {calc.billableLiters === null
+                                ? "—"
+                                : liters(calc.billableLiters)}
+                            </td>
+                          )}
                           <td data-label="Preço por litro" className="tabular">
                             {brl(p.priceCents)}
                           </td>
@@ -2185,6 +2282,32 @@ function ClosureForm({ user, closureId }: { user: User; closureId?: number }) {
                             )
                           : "—"}
                       </td>
+                      {canRecordNonSale && (
+                        <>
+                          <td>
+                            {readingsComplete
+                              ? liters(
+                                  calculated.reduce(
+                                    (sum, item) =>
+                                      sum + (item.nonSaleMilli ?? 0) / 1000,
+                                    0
+                                  )
+                                )
+                              : "—"}
+                          </td>
+                          <td>
+                            {readingsComplete
+                              ? liters(
+                                  calculated.reduce(
+                                    (sum, item) =>
+                                      sum + (item.billableLiters ?? 0),
+                                    0
+                                  )
+                                )
+                              : "—"}
+                          </td>
+                        </>
+                      )}
                       <td>—</td>
                       <td>{readingsComplete ? brl(salesCents) : "—"}</td>
                     </tr>
@@ -2900,8 +3023,16 @@ function HistoryPage({ user }: { user: User }) {
     },
     onError: error => toast.error(error.message),
   });
-  const confirmClosure = (participants: ConfirmedParticipant[]) => {
-    if (selected) confirm.mutate({ id: selected, participants });
+  const confirmClosure = (
+    participants: ConfirmedParticipant[],
+    nonSaleAdjustments: Array<{
+      pumpId: number;
+      nonSaleLiters: string;
+      nonSaleReason: string;
+    }>
+  ) => {
+    if (selected)
+      confirm.mutate({ id: selected, participants, nonSaleAdjustments });
   };
   return (
     <div className="history-workspace">
@@ -2987,7 +3118,11 @@ function HistoryPage({ user }: { user: User }) {
             setSelected(null);
             setLocation("/historico");
           }}
-          onConfirm={user.role !== "frentista" ? confirmClosure : undefined}
+          onConfirm={
+            user.role === "gerente" || user.role === "administrador"
+              ? confirmClosure
+              : undefined
+          }
           confirmBusy={confirm.isPending}
           participantOptions={participantOptions.data ?? []}
           onUpdateProductSale={user.role !== "frentista" ? input => updateProductQuantity.mutate(input) : undefined}
@@ -3057,7 +3192,14 @@ function DetailModal({
   error?: boolean;
   retry?: () => unknown;
   onClose: () => void;
-  onConfirm?: (participants: ConfirmedParticipant[]) => void;
+  onConfirm?: (
+    participants: ConfirmedParticipant[],
+    nonSaleAdjustments: Array<{
+      pumpId: number;
+      nonSaleLiters: string;
+      nonSaleReason: string;
+    }>
+  ) => void;
   onUpdateProductSale?: (input: { itemId: number; quantity: number; reason: string }) => void;
   productQuantityBusy?: boolean;
   confirmBusy?: boolean;
@@ -3077,6 +3219,9 @@ function DetailModal({
   const [archiveReason, setArchiveReason] = useState("");
   const [archiveConfirmation, setArchiveConfirmation] = useState("");
   const [productQuantityDrafts, setProductQuantityDrafts] = useState<Record<number, string>>({});
+  const [nonSaleDrafts, setNonSaleDrafts] = useState<
+    Record<number, { liters: string; reason: string }>
+  >({});
   const [participants, setParticipants] = useState<
     Array<{ employeeId: number; sharePercent: string }>
   >([]);
@@ -3093,6 +3238,17 @@ function DetailModal({
     setNewParticipantId("");
     setRateioReviewed(false);
     setProductQuantityDrafts({});
+    setNonSaleDrafts(
+      Object.fromEntries(
+        (closure.nozzles ?? []).map((nozzle: any) => [
+          nozzle.pumpId,
+          {
+            liters: String(nozzle.nonSaleLiters ?? "0"),
+            reason: nozzle.nonSaleReason ?? "",
+          },
+        ])
+      )
+    );
   }, [closure?.id, closure?.participants, closure?.revision]);
   const allocationTotal = participants.reduce(
     (sum, person) => sum + (Number(person.sharePercent) || 0),
@@ -3152,11 +3308,43 @@ function DetailModal({
       );
       return;
     }
+    const nonSaleAdjustments = (closure?.nozzles ?? []).map((nozzle: any) => {
+      const draft = nonSaleDrafts[nozzle.pumpId] ?? {
+        liters: String(nozzle.nonSaleLiters ?? "0"),
+        reason: nozzle.nonSaleReason ?? "",
+      };
+      return {
+        pumpId: nozzle.pumpId,
+        nonSaleLiters: draft.liters.trim() || "0",
+        nonSaleReason: draft.reason.trim(),
+      };
+    });
+    const invalidAdjustment = (closure?.nozzles ?? []).some((nozzle: any) => {
+      const draft = nonSaleDrafts[nozzle.pumpId] ?? {
+        liters: String(nozzle.nonSaleLiters ?? "0"),
+        reason: nozzle.nonSaleReason ?? "",
+      };
+      const nonSaleMilli = parseReadingMilli(draft.liters.trim() || "0");
+      const totalMilli = parseReadingMilli(String(nozzle.liters));
+      return (
+        nonSaleMilli === null ||
+        totalMilli === null ||
+        nonSaleMilli > totalMilli ||
+        (nonSaleMilli > 0 && draft.reason.trim().length < 5)
+      );
+    });
+    if (invalidAdjustment) {
+      toast.error(
+        "Os litros não vendidos devem ser válidos, não superar o medido e ter um motivo de pelo menos 5 caracteres."
+      );
+      return;
+    }
     onConfirm(
       participants.map(person => ({
         employeeId: person.employeeId,
         sharePercent: Number(person.sharePercent),
-      }))
+      })),
+      nonSaleAdjustments
     );
   };
   const canEditProductQuantities = Boolean(
@@ -3229,13 +3417,27 @@ function DetailModal({
                         <th>Combustível</th>
                         <th>Inicial</th>
                         <th>Final</th>
-                        <th>Litros</th>
+                        <th>Litros medidos</th>
+                        <th>Não vendidos</th>
+                        <th>Litros faturados</th>
                         <th>Preço</th>
                         <th>Valor</th>
                       </tr>
                     </thead>
                     <tbody>
-                      {closure.nozzles?.map((nozzle: any) => (
+                      {closure.nozzles?.map((nozzle: any) => {
+                        const nonSaleInput =
+                          nonSaleDrafts[nozzle.pumpId]?.liters ??
+                          String(nozzle.nonSaleLiters ?? "0");
+                        const nonSaleMilli = parseReadingMilli(nonSaleInput);
+                        const measuredMilli = parseReadingMilli(
+                          String(nozzle.liters)
+                        );
+                        const billedMilli =
+                          nonSaleMilli !== null && measuredMilli !== null
+                            ? Math.max(0, measuredMilli - nonSaleMilli)
+                            : null;
+                        return (
                         <tr key={nozzle.id}>
                           <td>{nozzle.pumpNumber}</td>
                           <td>
@@ -3244,10 +3446,72 @@ function DetailModal({
                           <td>{nozzle.initialReading}</td>
                           <td>{nozzle.finalReading}</td>
                           <td>{liters(Number(nozzle.liters))}</td>
+                          <td>
+                            {onConfirm && closure.status === "aguardando_conferencia" ? (
+                              <div className="non-sale-review-fields">
+                                <Input
+                                  inputMode="decimal"
+                                  value={nonSaleInput}
+                                  disabled={confirmBusy}
+                                  aria-label={`Litros não vendidos do bico ${nozzle.pumpNumber}`}
+                                  onChange={event =>
+                                    setNonSaleDrafts(current => ({
+                                      ...current,
+                                      [nozzle.pumpId]: {
+                                        liters: event.target.value,
+                                        reason:
+                                          current[nozzle.pumpId]?.reason ??
+                                          nozzle.nonSaleReason ??
+                                          "",
+                                      },
+                                    }))
+                                  }
+                                />
+                                <Input
+                                  value={nonSaleDrafts[nozzle.pumpId]?.reason ?? nozzle.nonSaleReason ?? ""}
+                                  placeholder="Motivo (mín. 5 caracteres)"
+                                  maxLength={1000}
+                                  disabled={confirmBusy}
+                                  aria-label={`Motivo dos litros não vendidos do bico ${nozzle.pumpNumber}`}
+                                  onChange={event =>
+                                    setNonSaleDrafts(current => ({
+                                      ...current,
+                                      [nozzle.pumpId]: {
+                                        liters:
+                                          current[nozzle.pumpId]?.liters ??
+                                          String(nozzle.nonSaleLiters ?? "0"),
+                                        reason: event.target.value,
+                                      },
+                                    }))
+                                  }
+                                />
+                              </div>
+                            ) : (
+                              <>
+                                {liters(Number(nozzle.nonSaleLiters ?? 0))}
+                                {nozzle.nonSaleReason && <small>{nozzle.nonSaleReason}</small>}
+                              </>
+                            )}
+                          </td>
+                          <td>
+                            {billedMilli === null
+                              ? "—"
+                              : liters(billedMilli / 1000)}
+                          </td>
                           <td>{brl(nozzle.priceCents)}</td>
-                          <td>{brl(nozzle.valueCents)}</td>
+                          <td>
+                            {billedMilli === null
+                              ? "—"
+                              : brl(
+                                  Math.round(
+                                    (billedMilli * Number(nozzle.priceCents)) /
+                                      1000
+                                  )
+                                )}
+                          </td>
                         </tr>
-                      ))}
+                        );
+                      })}
                     </tbody>
                   </table>
                 </div>

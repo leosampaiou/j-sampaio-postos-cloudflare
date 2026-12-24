@@ -727,6 +727,8 @@ const closureInput = z
           pumpId: positiveIntegerSchema,
           initialReading: z.string(),
           finalReading: z.string(),
+          nonSaleLiters: z.string().optional(),
+          nonSaleReason: z.string().trim().max(1000).optional(),
         })
       )
       .min(1)
@@ -1356,6 +1358,21 @@ const closuresRouter = router({
         }
       }
 
+      if (
+        ctx.user.role !== "gerente" &&
+        ctx.user.role !== "administrador" &&
+        input.nozzles.some(
+          nozzle =>
+            nozzle.nonSaleLiters !== undefined ||
+            nozzle.nonSaleReason !== undefined
+        )
+      )
+        throw new TRPCError({
+          code: "FORBIDDEN",
+          message:
+            "Somente gerente ou administrador pode registrar litros não vendidos.",
+        });
+
       const nozzleValues = input.nozzles.map(n => {
         const pump = pumps.find(p => p.id === n.pumpId)!;
         const initialMilli = parseReading(n.initialReading);
@@ -1366,13 +1383,33 @@ const closuresRouter = router({
             message: `${pump.number}: a leitura final não pode ser menor que a inicial.`,
           });
         const litersMilli = finalMilli - initialMilli;
+        const savedNozzle = priorNozzles.find(previous => previous.pumpId === n.pumpId);
+        const nonSaleMilli = parseReading(
+          ctx.user.role === "frentista" && savedNozzle
+            ? savedNozzle.nonSaleLiters
+            : (n.nonSaleLiters ?? "0")
+        );
+        const nonSaleReason =
+          ctx.user.role === "frentista" && savedNozzle
+            ? savedNozzle.nonSaleReason ?? ""
+            : n.nonSaleReason ?? "";
+        if (nonSaleMilli > litersMilli)
+          throw new TRPCError({
+            code: "BAD_REQUEST",
+            message: `${pump.number}: os litros não vendidos não podem superar o volume medido no bico.`,
+          });
+        if (nonSaleMilli > 0 && nonSaleReason.trim().length < 5)
+          throw new TRPCError({
+            code: "BAD_REQUEST",
+            message: `${pump.number}: informe um motivo de pelo menos 5 caracteres para os litros não vendidos.`,
+          });
         const priceCents = existing
           ? (priorNozzles.find(previous => previous.pumpId === pump.id)
               ?.priceCents ?? 0)
           : (currentPrices.find(price => price.fuelType === pump.fuelType)
               ?.priceCents ?? 0);
         const valueCents = checkedInteger(
-          Math.round((litersMilli * priceCents) / 1000),
+          Math.round(((litersMilli - nonSaleMilli) * priceCents) / 1000),
           `${pump.number}: o valor calculado excede o limite inteiro permitido pelo PostgreSQL.`
         );
         return {
@@ -1382,6 +1419,8 @@ const closuresRouter = router({
           initialReading: (initialMilli / 1000).toFixed(3),
           finalReading: (finalMilli / 1000).toFixed(3),
           liters: (litersMilli / 1000).toFixed(3),
+          nonSaleLiters: (nonSaleMilli / 1000).toFixed(3),
+          nonSaleReason: nonSaleMilli > 0 ? nonSaleReason.trim() : null,
           priceCents,
           valueCents,
         };
@@ -1514,6 +1553,8 @@ const closuresRouter = router({
             initialReading: n.initialReading,
             finalReading: n.finalReading,
             liters: n.liters,
+            nonSaleLiters: n.nonSaleLiters,
+            nonSaleReason: n.nonSaleReason,
             priceCents: n.priceCents,
             valueCents: n.valueCents,
           }))
@@ -1867,6 +1908,15 @@ const closuresRouter = router({
       z
         .object({
           id: positiveIntegerSchema,
+          nonSaleAdjustments: z
+            .array(
+              z.object({
+                pumpId: positiveIntegerSchema,
+                nonSaleLiters: z.string(),
+                nonSaleReason: z.string().trim().max(1000),
+              })
+            )
+            .optional(),
           participants: z
             .array(
               z.object({
@@ -1927,6 +1977,11 @@ const closuresRouter = router({
             .select({
               pumpId: closureNozzles.pumpId,
               initialReading: closureNozzles.initialReading,
+              finalReading: closureNozzles.finalReading,
+              liters: closureNozzles.liters,
+              nonSaleLiters: closureNozzles.nonSaleLiters,
+              nonSaleReason: closureNozzles.nonSaleReason,
+              priceCents: closureNozzles.priceCents,
             })
             .from(closureNozzles)
             .where(eq(closureNozzles.closureId, closure.id)),
@@ -1943,6 +1998,94 @@ const closuresRouter = router({
             message:
               "A leitura-base mudou enquanto o fechamento aguardava conferência. Um administrador deve reabri-lo e revisar as leituras antes de confirmar.",
           });
+        const adjustments = input.nonSaleAdjustments ?? [];
+        if (
+          new Set(adjustments.map(adjustment => adjustment.pumpId)).size !==
+          adjustments.length
+        )
+          throw new TRPCError({
+            code: "BAD_REQUEST",
+            message: "Não repita bicos nos ajustes de litros não vendidos.",
+          });
+        const nozzleIds = new Set(savedNozzles.map(nozzle => nozzle.pumpId));
+        if (adjustments.some(adjustment => !nozzleIds.has(adjustment.pumpId)))
+          throw new TRPCError({
+            code: "BAD_REQUEST",
+            message: "Um dos bicos informados não pertence a este fechamento.",
+          });
+        const adjustmentByPump = new Map(
+          adjustments.map(adjustment => [adjustment.pumpId, adjustment])
+        );
+        let adjustedSalesCents = 0;
+        for (const nozzle of savedNozzles) {
+          const adjustment = adjustmentByPump.get(nozzle.pumpId);
+          const nonSaleMilli = adjustment
+            ? parseReading(adjustment.nonSaleLiters)
+            : parseReading(nozzle.nonSaleLiters ?? "0");
+          const litersMilli = parseReading(nozzle.liters);
+          if (nonSaleMilli > litersMilli)
+            throw new TRPCError({
+              code: "BAD_REQUEST",
+              message:
+                "Os litros não vendidos não podem superar o volume medido no bico.",
+            });
+          const reason = adjustment
+            ? adjustment.nonSaleReason.trim()
+            : nozzle.nonSaleReason ?? "";
+          if (nonSaleMilli > 0 && reason.length < 5)
+            throw new TRPCError({
+              code: "BAD_REQUEST",
+              message:
+                "Informe um motivo de pelo menos 5 caracteres para os litros não vendidos.",
+            });
+          const valueCents = checkedInteger(
+            Math.round(
+              ((litersMilli - nonSaleMilli) * nozzle.priceCents) / 1000
+            ),
+            "O valor calculado do bico excede o limite inteiro permitido pelo PostgreSQL."
+          );
+          adjustedSalesCents += valueCents;
+          if (
+            adjustment &&
+            (nonSaleMilli !== parseReading(nozzle.nonSaleLiters ?? "0") ||
+              reason !== (nozzle.nonSaleReason ?? ""))
+          ) {
+            await tx
+              .update(closureNozzles)
+              .set({
+                nonSaleLiters: (nonSaleMilli / 1000).toFixed(3),
+                nonSaleReason: nonSaleMilli > 0 ? reason : null,
+                valueCents,
+              })
+              .where(
+                and(
+                  eq(closureNozzles.closureId, closure.id),
+                  eq(closureNozzles.pumpId, nozzle.pumpId)
+                )
+              );
+            await tx.insert(auditEvents).values({
+              unitId: ctx.user.unitId,
+              userId: ctx.user.id,
+              targetType: "closure",
+              targetId: closure.id,
+              action: "non_sale_adjusted",
+              field: `nozzle:${nozzle.pumpId}:nonSaleLiters`,
+              beforeValue: JSON.stringify({
+                nonSaleLiters: nozzle.nonSaleLiters ?? "0",
+                nonSaleReason: nozzle.nonSaleReason,
+              }),
+              afterValue: JSON.stringify({
+                nonSaleLiters: (nonSaleMilli / 1000).toFixed(3),
+                nonSaleReason: nonSaleMilli > 0 ? reason : null,
+              }),
+              reason: "Revisado por gerente durante a conferência do fechamento.",
+            });
+          }
+        }
+        adjustedSalesCents = checkedInteger(
+          adjustedSalesCents,
+          "O total de vendas excede o limite inteiro permitido pelo PostgreSQL."
+        );
         if (
           !input.participants.some(
             person => person.employeeId === closure.employeeId
@@ -2023,7 +2166,7 @@ const closuresRouter = router({
           calculateClosureDifferenceCents({
             receivedCents: closure.receivedCents,
             notesReceiptsCents: closure.notesReceiptsCents,
-            salesCents: closure.salesCents,
+            salesCents: adjustedSalesCents,
             productSalesCents,
           }),
           "A diferença calculada excede o limite inteiro permitido pelo PostgreSQL."
@@ -2031,6 +2174,7 @@ const closuresRouter = router({
         await tx
           .update(closures)
           .set({
+            salesCents: adjustedSalesCents,
             productSalesCents,
             differenceCents,
             result: classify(differenceCents, closure.toleranceCents),

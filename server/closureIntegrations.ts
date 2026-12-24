@@ -14,7 +14,11 @@ import {
   tankPumpAssignments,
 } from "../drizzle/schema.pg";
 import { allocateCentsByShare } from "../shared/discrepancyAllocation";
-import { aggregateClosureSalesByTank, roundLiters } from "../shared/inventory";
+import {
+  aggregateClosureSalesByTank,
+  aggregateClosureWriteoffsByTank,
+  roundLiters,
+} from "../shared/inventory";
 
 const amountOf = (value: unknown) => Number(value ?? 0);
 
@@ -88,6 +92,19 @@ export async function syncFinalizedClosure(
     const tankById = new Map<number, (typeof activeTanks)[number]>(
       activeTanks.map((tank: (typeof activeTanks)[number]) => [tank.id, tank])
     );
+    const invalidNonSale = nozzles.find((nozzle: (typeof nozzles)[number]) => {
+      const nonSaleLiters = amountOf(nozzle.nonSaleLiters);
+      return (
+        nonSaleLiters < 0 ||
+        nonSaleLiters > amountOf(nozzle.liters) ||
+        (nonSaleLiters > 0 && !nozzle.nonSaleReason?.trim())
+      );
+    });
+    if (invalidNonSale)
+      throw new TRPCError({
+        code: "PRECONDITION_FAILED",
+        message: `${invalidNonSale.pumpNumber}: revise os litros não vendidos e informe o motivo antes de finalizar.`,
+      });
     const missing = nozzles.filter(
       (nozzle: (typeof nozzles)[number]) =>
         amountOf(nozzle.liters) > 0 &&
@@ -104,8 +121,7 @@ export async function syncFinalizedClosure(
       });
     }
 
-    const desiredByTank = aggregateClosureSalesByTank(
-      nozzles.flatMap((nozzle: (typeof nozzles)[number]) => {
+    const closureRows = nozzles.flatMap((nozzle: (typeof nozzles)[number]) => {
         const assignment = assignmentByPump.get(nozzle.pumpId);
         const tank = assignment ? tankById.get(assignment.tankId) : undefined;
         if (!assignment || !tank || tank.fuelType !== nozzle.fuelType)
@@ -114,14 +130,26 @@ export async function syncFinalizedClosure(
           {
             tankId: tank.id,
             liters: amountOf(nozzle.liters),
+            nonSaleLiters: amountOf(nozzle.nonSaleLiters),
             fuelType: nozzle.fuelType,
             tankFuelType: tank.fuelType,
             closureDate: closure.closureDate,
             stockStartDate: tank.stockStartDate,
+            pumpNumber: nozzle.pumpNumber,
+            nonSaleReason: nozzle.nonSaleReason,
           },
         ];
-      })
-    );
+      });
+    const desiredSalesByTank = aggregateClosureSalesByTank(closureRows);
+    const desiredWriteoffsByTank = aggregateClosureWriteoffsByTank(closureRows);
+    const writeoffNotesByTank = new Map<number, string[]>();
+    for (const row of closureRows) {
+      if (row.nonSaleLiters <= 0 || row.closureDate < row.stockStartDate) continue;
+      const reason = row.nonSaleReason?.trim() || "Motivo não informado";
+      const entries = writeoffNotesByTank.get(row.tankId) ?? [];
+      entries.push(`${row.pumpNumber}: ${row.nonSaleLiters.toFixed(3)} L — ${reason}`);
+      writeoffNotesByTank.set(row.tankId, entries);
+    }
     const previousTankRows = await tx
       .select({ tankId: stockMovements.tankId })
       .from(stockMovements)
@@ -133,7 +161,8 @@ export async function syncFinalizedClosure(
       );
     const tankIds = [
       ...new Set([
-        ...desiredByTank.keys(),
+        ...desiredSalesByTank.keys(),
+        ...desiredWriteoffsByTank.keys(),
         ...previousTankRows.map(
           (movement: { tankId: number }) => movement.tankId
         ),
@@ -167,41 +196,80 @@ export async function syncFinalizedClosure(
           eq(stockMovements.sourceClosureId, closure.id)
         )
       );
-    const priorByTank = new Map<number, number>();
+    const priorSalesByTank = new Map<number, number>();
+    const priorWriteoffsByTank = new Map<number, number>();
     for (const movement of previous) {
-      priorByTank.set(
+      const target = movement.sourceKey.includes(":component:non_sale:")
+        ? priorWriteoffsByTank
+        : priorSalesByTank;
+      target.set(
         movement.tankId,
         roundLiters(
-          (priorByTank.get(movement.tankId) ?? 0) +
-            amountOf(movement.quantityLiters)
+          (target.get(movement.tankId) ?? 0) + amountOf(movement.quantityLiters)
         )
       );
     }
-    const tankIdsToReconcile = new Set([
-      ...priorByTank.keys(),
-      ...desiredByTank.keys(),
-    ]);
     const syncSequence = previous.length;
-    for (const tankId of tankIdsToReconcile) {
-      const current = priorByTank.get(tankId) ?? 0;
-      const desired = desiredByTank.get(tankId) ?? 0;
-      const delta = roundLiters(desired - current);
-      if (Math.abs(delta) < 0.0005) continue;
-      await tx.insert(stockMovements).values({
-        unitId: input.unitId,
-        tankId,
-        movementType: delta < 0 ? "sale" : "correction",
-        quantityLiters: delta.toFixed(3),
-        sourceKey: `closure:${closure.id}:revision:${closure.revision}:sync:${syncSequence}:tank:${tankId}`,
-        sourceClosureId: closure.id,
-        sourcePumpId: null,
-        notes:
-          delta < 0
-            ? `Baixa total de ${Math.abs(delta).toFixed(3)} L do fechamento ${closure.closureDate} (${closure.shift}).`
-            : `Correção compensatória de ${delta.toFixed(3)} L do fechamento ${closure.closureDate} (${closure.shift}).`,
-        occurredAt: closure.finalizedAt ?? new Date(),
-        createdBy: input.userId,
-      });
+    const components = [
+      {
+        key: "sale" as const,
+        prior: priorSalesByTank,
+        desired: desiredSalesByTank,
+      },
+      {
+        key: "non_sale" as const,
+        prior: priorWriteoffsByTank,
+        desired: desiredWriteoffsByTank,
+      },
+    ];
+    for (const component of components) {
+      const tankIdsToReconcile = new Set([
+        ...component.prior.keys(),
+        ...component.desired.keys(),
+      ]);
+      for (const tankId of tankIdsToReconcile) {
+        const current = component.prior.get(tankId) ?? 0;
+        const desired = component.desired.get(tankId) ?? 0;
+        const delta = roundLiters(desired - current);
+        if (Math.abs(delta) < 0.0005) continue;
+        const notes =
+          component.key === "sale"
+            ? delta < 0
+              ? `Baixa de ${Math.abs(delta).toFixed(3)} L vendidos no fechamento ${closure.closureDate} (${closure.shift}).`
+              : `Correção de ${delta.toFixed(3)} L na baixa de vendas do fechamento ${closure.closureDate} (${closure.shift}).`
+            : delta < 0
+              ? `Baixa não comercial autorizada pelo fechamento ${closure.closureDate} (${closure.shift}): ${(writeoffNotesByTank.get(tankId) ?? []).join("; ")}.`
+              : `Correção/estorno de ${delta.toFixed(3)} L da baixa não comercial do fechamento ${closure.closureDate} (${closure.shift}).`;
+        const [movement] = await tx
+          .insert(stockMovements)
+          .values({
+            unitId: input.unitId,
+            tankId,
+            movementType:
+              delta < 0
+                ? component.key === "sale"
+                  ? "sale"
+                  : "writeoff"
+                : "correction",
+            quantityLiters: delta.toFixed(3),
+            sourceKey: `closure:${closure.id}:revision:${closure.revision}:sync:${syncSequence}:component:${component.key}:tank:${tankId}`,
+            sourceClosureId: closure.id,
+            sourcePumpId: null,
+            notes,
+            occurredAt: closure.finalizedAt ?? new Date(),
+            createdBy: input.userId,
+          })
+          .returning({ id: stockMovements.id });
+        if (component.key === "non_sale" && delta < 0)
+          await tx.insert(auditEvents).values({
+            unitId: input.unitId,
+            userId: input.userId,
+            targetType: "stock_movement",
+            targetId: movement.id,
+            action: "authorized_writeoff",
+            reason: notes,
+          });
+      }
     }
   }
 

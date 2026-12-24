@@ -446,6 +446,10 @@ export const closureNozzles = pgTable(
       scale: 3,
     }).notNull(),
     liters: numeric("liters", { precision: 14, scale: 3 }).notNull(),
+    nonSaleLiters: numeric("nonSaleLiters", { precision: 14, scale: 3 })
+      .default("0")
+      .notNull(),
+    nonSaleReason: text("nonSaleReason"),
     priceCents: integer("priceCents").notNull(),
     valueCents: integer("valueCents").notNull(),
   },

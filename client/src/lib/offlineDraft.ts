@@ -13,6 +13,8 @@ export type OfflineDraftPayload = {
     pumpId: number;
     initialReading: string;
     finalReading: string;
+    nonSaleLiters?: string;
+    nonSaleReason?: string;
   }>;
   payments: Array<{
     method: "dinheiro" | "pix" | "debito" | "credito";

@@ -116,4 +116,24 @@ describe("closure print document", () => {
     expect(html).toContain("Notas/faturas anteriores recebidas (incluídas no total)");
     expect(html).toContain("Nenhuma observação registrada.");
   });
+
+  it("distinguishes physical, non-sale and billed liters and prints the reason", () => {
+    const html = buildClosurePrintHtml({
+      ...closure,
+      nozzles: [
+        {
+          ...closure.nozzles![0],
+          nonSaleLiters: "2.500",
+          nonSaleReason: "Aferição autorizada",
+        },
+      ],
+    });
+
+    expect(html).toContain("Medidos");
+    expect(html).toContain("Não vendidos / motivo");
+    expect(html).toContain("Faturados");
+    expect(html).toContain("2,500 L");
+    expect(html).toContain("Aferição autorizada");
+    expect(html).toContain("7,500 L");
+  });
 });

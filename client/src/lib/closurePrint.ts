@@ -30,6 +30,8 @@ export type ClosurePrintInput = {
     initialReading: string | number;
     finalReading: string | number;
     liters: string | number;
+    nonSaleLiters?: string | number;
+    nonSaleReason?: string | null;
     priceCents: number;
     valueCents: number;
   }>;
@@ -108,13 +110,18 @@ export function buildClosurePrintHtml(closure: ClosurePrintInput, origin = "") {
   ]
     .filter(Boolean)
     .join(" · ");
-  const fuelTotals = new Map<string, { liters: number; valueCents: number }>();
+  const fuelTotals = new Map<
+    string,
+    { measuredLiters: number; nonSaleLiters: number; valueCents: number }
+  >();
   for (const nozzle of nozzles) {
     const current = fuelTotals.get(nozzle.fuelType) ?? {
-      liters: 0,
+      measuredLiters: 0,
+      nonSaleLiters: 0,
       valueCents: 0,
     };
-    current.liters += asNumber(nozzle.liters);
+    current.measuredLiters += asNumber(nozzle.liters);
+    current.nonSaleLiters += asNumber(nozzle.nonSaleLiters);
     current.valueCents += asNumber(nozzle.valueCents);
     fuelTotals.set(nozzle.fuelType, current);
   }
@@ -130,6 +137,8 @@ export function buildClosurePrintHtml(closure: ClosurePrintInput, origin = "") {
       <td class="numeric">${escapeHtml(nozzle.initialReading)}</td>
       <td class="numeric">${escapeHtml(nozzle.finalReading)}</td>
       <td class="numeric">${escapeHtml(liters(nozzle.liters))}</td>
+      <td class="numeric">${escapeHtml(liters(nozzle.nonSaleLiters))}${nozzle.nonSaleReason ? `<br><small>${escapeHtml(nozzle.nonSaleReason)}</small>` : ""}</td>
+      <td class="numeric">${escapeHtml(liters(Math.max(0, asNumber(nozzle.liters) - asNumber(nozzle.nonSaleLiters))))}</td>
       <td class="numeric">${escapeHtml(money(nozzle.priceCents))}</td>
       <td class="numeric">${escapeHtml(money(nozzle.valueCents))}</td>
     </tr>`
@@ -144,7 +153,7 @@ export function buildClosurePrintHtml(closure: ClosurePrintInput, origin = "") {
   const fuelRows = [...fuelTotals]
     .map(
       ([fuel, total]) => `
-    <tr><td>${fuelBadge(fuel)}</td><td class="numeric">${escapeHtml(liters(total.liters))}</td><td class="numeric">${escapeHtml(money(total.valueCents))}</td></tr>`
+    <tr><td>${fuelBadge(fuel)}</td><td class="numeric">${escapeHtml(liters(total.measuredLiters))}</td><td class="numeric">${escapeHtml(liters(total.nonSaleLiters))}</td><td class="numeric">${escapeHtml(liters(Math.max(0, total.measuredLiters - total.nonSaleLiters)))}</td><td class="numeric">${escapeHtml(money(total.valueCents))}</td></tr>`
     )
     .join("");
   const result = resultLabel(closure.result);
@@ -215,9 +224,9 @@ export function buildClosurePrintHtml(closure: ClosurePrintInput, origin = "") {
     <div><span class="label">Responsável pelo fechamento</span><span class="value">${escapeHtml(closure.responsibleName)}</span></div>
   </section>
   <h2>Leituras e vendas por bico</h2>
-  <div class="table-wrap"><table><thead><tr><th>Bico</th><th>Combustível</th><th>Leitura inicial</th><th>Leitura final</th><th>Litros</th><th>Preço/L</th><th>Valor</th></tr></thead><tbody>${nozzleRows || '<tr><td colspan="7">Nenhuma leitura persistida neste fechamento.</td></tr>'}</tbody></table></div>
+  <div class="table-wrap"><table><thead><tr><th>Bico</th><th>Combustível</th><th>Leitura inicial</th><th>Leitura final</th><th>Medidos</th><th>Não vendidos / motivo</th><th>Faturados</th><th>Preço/L</th><th>Valor</th></tr></thead><tbody>${nozzleRows || '<tr><td colspan="9">Nenhuma leitura persistida neste fechamento.</td></tr>'}</tbody></table></div>
   <div class="summary-grid">
-    <section><h2>Resumo por combustível</h2><table><thead><tr><th>Combustível</th><th class="numeric">Litros</th><th class="numeric">Vendas</th></tr></thead><tbody>${fuelRows || '<tr><td colspan="3">Sem leituras de bicos neste registro.</td></tr>'}</tbody></table><div class="total-box"><div class="total-row"><span>Total de vendas</span><strong>${escapeHtml(money(closure.salesCents))}</strong></div><div class="total-row"><span>Litros totais registrados</span><strong>${escapeHtml(liters(nozzles.reduce((sum, nozzle) => sum + asNumber(nozzle.liters), 0)))}</strong></div></div></section>
+    <section><h2>Resumo por combustível</h2><table><thead><tr><th>Combustível</th><th class="numeric">Medidos</th><th class="numeric">Não vendidos</th><th class="numeric">Faturados</th><th class="numeric">Vendas</th></tr></thead><tbody>${fuelRows || '<tr><td colspan="5">Sem leituras de bicos neste registro.</td></tr>'}</tbody></table><div class="total-box"><div class="total-row"><span>Total de vendas</span><strong>${escapeHtml(money(closure.salesCents))}</strong></div><div class="total-row"><span>Litros físicos medidos</span><strong>${escapeHtml(liters(nozzles.reduce((sum, nozzle) => sum + asNumber(nozzle.liters), 0)))}</strong></div><div class="total-row"><span>Litros não vendidos</span><strong>${escapeHtml(liters(nozzles.reduce((sum, nozzle) => sum + asNumber(nozzle.nonSaleLiters), 0)))}</strong></div><div class="total-row"><span>Litros faturados</span><strong>${escapeHtml(liters(nozzles.reduce((sum, nozzle) => sum + Math.max(0, asNumber(nozzle.liters) - asNumber(nozzle.nonSaleLiters)), 0)))}</strong></div></div></section>
     <section><h2>Recebimentos por modalidade</h2><table><thead><tr><th>Modalidade</th><th class="numeric">Valor</th></tr></thead><tbody>${paymentRows || '<tr><td colspan="2">Nenhum recebimento persistido.</td></tr>'}</tbody></table><div class="total-box"><div class="total-row"><span>Total recebido</span><strong>${escapeHtml(money(closure.receivedCents))}</strong></div><div class="total-row"><span>Notas/faturas anteriores recebidas (incluídas no total)</span><strong>${escapeHtml(money(closure.notesReceiptsCents ?? 0))}</strong></div><div class="total-row"><span>Diferença registrada</span><strong>${escapeHtml(money(closure.differenceCents))}</strong></div><div class="result ${resultTone}">Resultado: ${escapeHtml(result)}</div></div></section>
   </div>
   <h2>Observações e ocorrências</h2>

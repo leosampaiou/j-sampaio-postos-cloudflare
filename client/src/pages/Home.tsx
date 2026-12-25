@@ -100,6 +100,7 @@ import {
 import StockPage from "@/pages/StockPage";
 import DiscrepanciesPage from "@/pages/DiscrepanciesPage";
 import ProductSalesPage from "@/pages/ProductSalesPage";
+import ProductCatalogPage from "@/pages/ProductCatalogPage";
 import TankStockOverview from "@/components/TankStockOverview";
 
 type User = {
@@ -170,6 +171,12 @@ const nav = [
     label: "Vender produtos",
     icon: Barcode,
     roles: ["frentista", "gerente", "administrador"],
+  },
+  {
+    href: "/consulta-estoque",
+    label: "Consulta de estoque",
+    icon: Package,
+    roles: ["frentista"],
   },
   {
     href: "/produtos",
@@ -247,6 +254,7 @@ const navigationSections: NavigationSection[] = [
     items: [
       navItem("/fechamento/novo"),
       navItem("/registrar-venda"),
+      navItem("/consulta-estoque"),
       {
         id: "closure-follow-up",
         label: "Fechamentos e conferência",
@@ -544,6 +552,8 @@ export default function Home({
   let content: React.ReactNode;
   if (location === "/registrar-venda")
     content = <ProductSalesPage user={user} management={false} />;
+  else if (location === "/consulta-estoque" && user.role === "frentista")
+    content = <ProductCatalogPage />;
   else if (location === "/produtos" && user.role !== "frentista")
     content = <ProductSalesPage user={user} management />;
   else if (location === "/fechamento/novo") content = <ClosureForm user={user} />;
@@ -941,71 +951,6 @@ function FrontlineSalesDashboard() {
   );
 }
 
-function FrontlineProductCatalog() {
-  const [search, setSearch] = useState("");
-  const catalog = trpc.products.catalog.useQuery();
-  const filtered = useMemo(() => {
-    const term = search.trim().toLocaleLowerCase("pt-BR");
-    return (catalog.data ?? []).filter(product =>
-      `${product.name} ${product.brand ?? ""} ${product.category ?? ""} ${product.barcode}`
-        .toLocaleLowerCase("pt-BR")
-        .includes(term)
-    );
-  }, [catalog.data, search]);
-
-  return (
-    <section className="frontline-catalog-panel panel" aria-label="Catálogo e estoque de produtos">
-      <div className="product-section-heading">
-        <div>
-          <span className="eyebrow">CONSULTA RÁPIDA</span>
-          <h2>Catálogo e estoque</h2>
-          <p>Confira os produtos ativos e o saldo disponível, sem iniciar uma venda.</p>
-        </div>
-        <Link href="/registrar-venda" className="inline-link">Nova venda <ArrowRight size={15} /></Link>
-      </div>
-      <div className="field frontline-catalog-search">
-        <Label htmlFor="frontline-catalog-search">Buscar produto</Label>
-        <Input
-          id="frontline-catalog-search"
-          value={search}
-          onChange={event => setSearch(event.target.value)}
-          placeholder="Nome, marca, categoria ou código"
-        />
-      </div>
-      {catalog.isLoading ? (
-        <div className="product-empty-state">Carregando catálogo…</div>
-      ) : catalog.isError ? (
-        <QueryError message="Não foi possível carregar o catálogo." retry={() => catalog.refetch()} />
-      ) : filtered.length ? (
-        <div className="frontline-catalog-list">
-          {filtered.map(product => (
-            <article className="frontline-catalog-item" key={product.id}>
-              <div className="frontline-catalog-copy">
-                <strong>{product.name}</strong>
-                <small>{[product.brand, product.category, `Cód. ${product.barcode}`].filter(Boolean).join(" · ")}</small>
-              </div>
-              <div className="frontline-catalog-stock">
-                <strong>{brl(product.priceCents)}</strong>
-                <span className={product.stockQuantity === 0 ? "out-of-stock" : ""}>
-                  {product.stockQuantity === null
-                    ? "Estoque não controlado"
-                    : product.stockQuantity === 0
-                      ? "Esgotado"
-                      : `${product.stockQuantity.toLocaleString("pt-BR")} un. disponíveis`}
-                </span>
-              </div>
-            </article>
-          ))}
-        </div>
-      ) : (
-        <div className="product-empty-state">
-          {search.trim() ? "Nenhum produto corresponde à busca." : "Nenhum produto ativo no catálogo."}
-        </div>
-      )}
-    </section>
-  );
-}
-
 function Dashboard({ user }: { user: User }) {
   const [range, setRange] = useState("month");
   const [customFrom, setCustomFrom] = useState(dateToday());
@@ -1085,7 +1030,6 @@ function Dashboard({ user }: { user: User }) {
           </Link>
         </section>
         <FrontlineSalesDashboard />
-        <FrontlineProductCatalog />
         <section className="section-block">
           <SectionTitle
             title="Meus fechamentos recentes"

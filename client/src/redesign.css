@@ -1694,8 +1694,7 @@ body {
   height: 50px;
   border-radius: 15px;
 }
-.frontline-dashboard .frontline-sales-panel,
-.frontline-dashboard .frontline-catalog-panel {
+.frontline-dashboard .frontline-sales-panel {
   border-color: #e2e9f1;
   border-radius: 21px;
   box-shadow: 0 9px 28px #1b35520b;
@@ -1705,8 +1704,12 @@ body {
   margin-top: 0;
   padding: 23px;
 }
-.frontline-dashboard .frontline-catalog-panel {
+.frontline-catalog-page .frontline-catalog-panel {
+  margin-top: 0;
   padding: 22px;
+  border-color: #e2e9f1;
+  border-radius: 21px;
+  box-shadow: 0 9px 28px #1b35520b;
 }
 .frontline-dashboard .frontline-goal-card {
   padding: 20px;
@@ -1906,9 +1909,12 @@ body {
     border-radius: 16px;
   }
   .frontline-dashboard .frontline-sales-panel,
-  .frontline-dashboard .frontline-catalog-panel,
   .frontline-dashboard .section-block,
   .sales-goals-workspace > .panel {
+    padding: 16px;
+    border-radius: 17px;
+  }
+  .frontline-catalog-page .frontline-catalog-panel {
     padding: 16px;
     border-radius: 17px;
   }

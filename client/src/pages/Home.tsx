@@ -7,6 +7,7 @@ import {
   shiftCalendarDate,
 } from "@shared/businessDate";
 import { parseCurrencyCents } from "@shared/currency";
+import { buildSalesGoalTrend } from "@shared/productSales";
 import { calculateClosureDifferenceCents } from "@shared/closureFinancials";
 import { parseReadingMilli } from "@shared/closureReadings";
 import { FuelTypeBadge } from "@/components/FuelType";
@@ -46,6 +47,7 @@ import {
   BarChart,
   CartesianGrid,
   Cell,
+  Line,
   Pie,
   PieChart,
   ResponsiveContainer,
@@ -821,6 +823,18 @@ function FrontlineSalesDashboard() {
         year: "numeric",
       })
     : "este mês";
+  const daysInMonth = summary
+    ? Number(lastDayOfMonth(`${summary.month}-01`).slice(-2))
+    : 0;
+  const salesChart = summary
+    ? buildSalesGoalTrend(summary.dailySales, summary.targetCents, daysInMonth)
+    : [];
+  const chartMoney = (value: number) => {
+    const dollars = value / 100;
+    return dollars >= 1_000
+      ? `R$ ${(dollars / 1_000).toLocaleString("pt-BR", { maximumFractionDigits: 1 })} mil`
+      : `R$ ${dollars.toLocaleString("pt-BR", { maximumFractionDigits: 0 })}`;
+  };
 
   return (
     <section className="frontline-sales-panel panel" aria-label="Minhas vendas e meta mensal">
@@ -882,6 +896,45 @@ function FrontlineSalesDashboard() {
               <p className="frontline-goal-daily">O gerente ou administrador ainda não definiu sua meta para este mês.</p>
             )}
           </div>
+          {summary.employeeLinked && salesChart.length > 0 && (
+            <section className="frontline-sales-chart" aria-label="Gráfico das vendas acumuladas no mês">
+              <div className="frontline-chart-heading">
+                <div>
+                  <span className="eyebrow">EVOLUÇÃO NO MÊS</span>
+                  <h3>Vendas acumuladas</h3>
+                  <p>Compare seu resultado com o ritmo necessário para a meta.</p>
+                </div>
+                <div className="frontline-chart-legend" aria-label="Legenda do gráfico">
+                  <span><i className="legend-dot actual" />Vendas</span>
+                  {summary.targetCents > 0 && <span><i className="legend-dot expected" />Ritmo da meta</span>}
+                </div>
+              </div>
+              <div className="frontline-chart-wrap">
+                <ResponsiveContainer width="100%" height="100%">
+                  <AreaChart data={salesChart} margin={{ top: 12, right: 10, left: 2, bottom: 0 }}>
+                    <defs>
+                      <linearGradient id="frontlineSalesFill" x1="0" y1="0" x2="0" y2="1">
+                        <stop offset="5%" stopColor="#2e6b9b" stopOpacity={0.22} />
+                        <stop offset="95%" stopColor="#2e6b9b" stopOpacity={0.01} />
+                      </linearGradient>
+                    </defs>
+                    <CartesianGrid strokeDasharray="3 4" vertical={false} stroke="#e9eef4" />
+                    <XAxis dataKey="day" axisLine={false} tickLine={false} tick={{ fontSize: 11, fill: "#78869a" }} tickFormatter={value => `${value}`} />
+                    <YAxis axisLine={false} tickLine={false} tick={{ fontSize: 10, fill: "#78869a" }} tickFormatter={value => chartMoney(Number(value))} width={64} />
+                    <Tooltip
+                      formatter={(value: number, name: string) => [brl(Number(value)), name]}
+                      labelFormatter={value => `Dia ${value}`}
+                      contentStyle={{ borderRadius: 12, border: "1px solid #e4eaf1", boxShadow: "0 8px 22px #20334c16" }}
+                    />
+                    <Area type="monotone" dataKey="cumulativeSalesCents" name="Vendas acumuladas" stroke="#2e6b9b" strokeWidth={3} fill="url(#frontlineSalesFill)" activeDot={{ r: 5 }} />
+                    {summary.targetCents > 0 && (
+                      <Line type="monotone" dataKey="expectedSalesCents" name="Ritmo esperado" stroke="#d49c1f" strokeWidth={2} strokeDasharray="6 5" dot={false} connectNulls />
+                    )}
+                  </AreaChart>
+                </ResponsiveContainer>
+              </div>
+            </section>
+          )}
         </>
       ) : null}
     </section>

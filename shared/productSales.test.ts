@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
 import {
   adjustTrackedStock,
+  buildSalesGoalTrend,
   calculateSalesGoalProgress,
   calculateSaleLine,
   expectedClosureSalesCents,
@@ -21,6 +22,20 @@ describe("product sale snapshots", () => {
       remainingCents: 0,
       dailyRequiredCents: 0,
     });
+  });
+
+  it("builds an actual cumulative-sales series against the expected goal pace", () => {
+    expect(buildSalesGoalTrend([
+      { date: "2026-12-01", salesCents: 1_000 },
+      { date: "2026-12-02", salesCents: 500 },
+      { date: "2026-12-03", salesCents: 0 },
+    ], 30_000, 30)).toEqual([
+      { day: 1, cumulativeSalesCents: 1_000, expectedSalesCents: 1_000 },
+      { day: 2, cumulativeSalesCents: 1_500, expectedSalesCents: 2_000 },
+      { day: 3, cumulativeSalesCents: 1_500, expectedSalesCents: 3_000 },
+    ]);
+    expect(buildSalesGoalTrend([{ date: "2026-12-01", salesCents: 0 }], 0, 31)[0]?.expectedSalesCents).toBeNull();
+    expect(() => buildSalesGoalTrend([{ date: "bad-date", salesCents: 1 }], 30_000, 30)).toThrow(RangeError);
   });
 
   it("adjusts tracked stock for sales, corrections and cancellations", () => {

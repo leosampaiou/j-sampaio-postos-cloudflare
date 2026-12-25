@@ -1,5 +1,5 @@
 import { TRPCError } from "@trpc/server";
-import { and, asc, desc, eq, gte, isNotNull, isNull, lte, or } from "drizzle-orm";
+import { and, asc, desc, eq, gte, isNotNull, isNull, lte, or, sql, sum } from "drizzle-orm";
 import { z } from "zod";
 import {
   appUsers,
@@ -287,6 +287,7 @@ export const productsRouter = router({
         commissionCents: 0,
         units: 0,
         salesCount: 0,
+        dailySales: [],
         targetCents: 0,
         remainingCents: 0,
         daysRemaining: calendarDaysInclusive(today, monthEnd),
@@ -299,9 +300,10 @@ export const productsRouter = router({
       lte(productSales.closureDate, today),
       isNull(productSales.canceledAt)
     );
-    const [sales, items, goals] = await Promise.all([
+      const [sales, items, goals] = await Promise.all([
       ctx.db.select({
         id: productSales.id,
+        closureDate: productSales.closureDate,
         totalCents: productSales.totalCents,
         commissionCents: productSales.commissionCents,
       }).from(productSales).where(salesCondition),
@@ -330,6 +332,18 @@ export const productsRouter = router({
     );
     const targetCents = goals[0]?.targetCents ?? 0;
     const daysRemaining = calendarDaysInclusive(today, monthEnd);
+    const salesByDate = new Map<string, number>();
+    for (const sale of sales) {
+      salesByDate.set(
+        sale.closureDate,
+        (salesByDate.get(sale.closureDate) ?? 0) + sale.totalCents
+      );
+    }
+    const daysElapsed = Number(today.slice(-2));
+    const dailySales = Array.from({ length: daysElapsed }, (_, index) => {
+      const date = `${month}-${String(index + 1).padStart(2, "0")}`;
+      return { date, salesCents: salesByDate.get(date) ?? 0 };
+    });
     const progress = calculateSalesGoalProgress(
       salesCents,
       targetCents,
@@ -342,6 +356,7 @@ export const productsRouter = router({
       commissionCents,
       units,
       salesCount: sales.length,
+      dailySales,
       targetCents,
       remainingCents: progress.remainingCents,
       daysRemaining,
@@ -350,24 +365,49 @@ export const productsRouter = router({
   }),
 
   salesGoals: managerProcedure.input(z.object({ month: monthSchema }))
-    .query(async ({ input, ctx }) => ctx.db.select({
-      employeeId: employees.id,
-      employeeName: employees.fullName,
-      targetCents: productSalesGoals.targetCents,
-    }).from(employees)
-      .innerJoin(appUsers, eq(employees.linkedUserId, appUsers.id))
-      .leftJoin(productSalesGoals, and(
-        eq(productSalesGoals.unitId, ctx.user.unitId),
-        eq(productSalesGoals.employeeId, employees.id),
-        eq(productSalesGoals.month, input.month)
-      ))
-      .where(and(
-        eq(employees.unitId, ctx.user.unitId),
-        eq(employees.active, true),
-        eq(appUsers.role, "frentista"),
-        eq(appUsers.active, true)
-      ))
-      .orderBy(asc(employees.fullName))),
+    .query(async ({ input, ctx }) => {
+      const monthStart = `${input.month}-01`;
+      const monthEnd = lastDayOfMonth(monthStart);
+      const monthlySales = ctx.db.select({
+        employeeId: productSales.employeeId,
+        salesCents: sum(productSales.totalCents).mapWith(Number),
+      }).from(productSales)
+        .where(and(
+          eq(productSales.unitId, ctx.user.unitId),
+          gte(productSales.closureDate, monthStart),
+          lte(productSales.closureDate, monthEnd),
+          isNull(productSales.canceledAt)
+        ))
+        .groupBy(productSales.employeeId)
+        .as("monthlyProductSales");
+      const goals = await ctx.db.select({
+        employeeId: employees.id,
+        employeeName: employees.fullName,
+        targetCents: productSalesGoals.targetCents,
+        salesCents: sql<number>`coalesce(${monthlySales.salesCents}, 0)`.mapWith(Number),
+      }).from(employees)
+        .innerJoin(appUsers, eq(employees.linkedUserId, appUsers.id))
+        .leftJoin(productSalesGoals, and(
+          eq(productSalesGoals.unitId, ctx.user.unitId),
+          eq(productSalesGoals.employeeId, employees.id),
+          eq(productSalesGoals.month, input.month)
+        ))
+        .leftJoin(monthlySales, eq(employees.id, monthlySales.employeeId))
+        .where(and(
+          eq(employees.unitId, ctx.user.unitId),
+          eq(employees.active, true),
+          eq(appUsers.role, "frentista"),
+          eq(appUsers.active, true)
+        ))
+        .orderBy(asc(employees.fullName));
+      return goals.map(goal => ({
+        ...goal,
+        salesCents: checkedTotal(
+          goal.salesCents,
+          `As vendas mensais de ${goal.employeeName} excedem o limite permitido.`
+        ),
+      }));
+    }),
 
   setSalesGoal: managerProcedure.input(z.object({
     employeeId: positiveId,

@@ -1559,3 +1559,386 @@ body {
   .product-form-actions { flex-wrap: wrap; }
   .product-row-actions { flex-wrap: wrap; }
 }
+
+
+/* Acabamento da Home e leitura visual dos novos gráficos de metas. */
+.management-dashboard {
+  gap: 2px;
+}
+.management-dashboard > .page-heading {
+  min-height: 182px;
+  margin-bottom: 24px;
+  padding: 30px 34px;
+  background:
+    radial-gradient(circle at 87% 12%, #f6cd6540, transparent 18%),
+    radial-gradient(circle at 100% 100%, #83b4e22b, transparent 38%),
+    linear-gradient(118deg, #132c50 0%, #1d4677 58%, #2e6691 100%);
+  border-radius: 24px;
+  box-shadow: 0 18px 34px #142b5026;
+}
+.management-dashboard > .page-heading h1 {
+  font-size: clamp(1.8rem, 1.55rem + 1vw, 2.45rem);
+  letter-spacing: -.045em;
+}
+.management-dashboard > .page-heading p {
+  max-width: 560px;
+  line-height: 1.6;
+}
+.management-dashboard .dashboard-metric-groups {
+  gap: 18px;
+  margin-bottom: 22px;
+}
+.management-dashboard .dashboard-metric-group {
+  padding: 21px;
+  border-color: #e3e9f1;
+  border-radius: 20px;
+  box-shadow: 0 8px 26px #2437500a;
+}
+.management-dashboard .dashboard-metric-heading {
+  min-height: 34px;
+  margin-bottom: 16px;
+}
+.management-dashboard .dashboard-metric-heading h2 {
+  font-size: 1.12rem;
+  letter-spacing: -.025em;
+}
+.management-dashboard .stat-card {
+  min-height: 126px;
+  border-radius: 16px;
+  transition: transform 160ms ease, box-shadow 160ms ease;
+}
+.management-dashboard .stat-card:hover {
+  transform: translateY(-2px);
+  box-shadow: 0 8px 18px #1d355011;
+}
+.management-dashboard .stat-icon {
+  width: 39px;
+  height: 39px;
+  border-radius: 12px;
+}
+.management-dashboard .dashboard-grid {
+  gap: 18px;
+}
+.management-dashboard .chart-panel,
+.management-dashboard .shift-panel,
+.management-dashboard .fuel-panel,
+.management-dashboard .payment-panel {
+  border-color: #e3e9f1;
+  border-radius: 20px;
+  box-shadow: 0 8px 26px #2437500a;
+}
+.management-dashboard .chart-wrap {
+  height: 250px;
+}
+.management-dashboard .tank-overview {
+  margin-bottom: 22px;
+  border-radius: 20px;
+  box-shadow: 0 8px 26px #2437500a;
+}
+.frontline-dashboard {
+  gap: 0;
+}
+.frontline-dashboard > .page-heading {
+  position: relative;
+  overflow: hidden;
+  min-height: 164px;
+  margin-bottom: 20px;
+  padding: 26px 30px;
+  color: #fff;
+  background:
+    radial-gradient(circle at 90% 0%, #f6cd6538, transparent 19%),
+    radial-gradient(circle at 100% 100%, #78b1e329, transparent 36%),
+    linear-gradient(118deg, #15345f, #245787 76%, #327194);
+  border: 1px solid #ffffff18;
+  border-radius: 23px;
+  box-shadow: 0 15px 30px #142b5023;
+}
+.frontline-dashboard > .page-heading .eyebrow {
+  color: #f3d06d;
+  letter-spacing: .12em;
+}
+.frontline-dashboard > .page-heading h1 {
+  color: #fff;
+  font-size: clamp(1.75rem, 1.45rem + .8vw, 2.25rem);
+  letter-spacing: -.045em;
+}
+.frontline-dashboard > .page-heading p {
+  color: #d9e6f3;
+  line-height: 1.55;
+}
+.frontline-dashboard .frontline-actions {
+  gap: 15px;
+  margin-bottom: 22px;
+}
+.frontline-dashboard .frontline-action-card {
+  min-height: 118px;
+  padding: 22px;
+  border-radius: 18px;
+  box-shadow: 0 6px 18px #162e4b10;
+  transition: transform 160ms ease, box-shadow 160ms ease;
+}
+.frontline-dashboard .frontline-action-card:hover {
+  transform: translateY(-3px);
+  box-shadow: 0 12px 24px #142b501c;
+}
+.frontline-dashboard .frontline-action-closure {
+  border-color: #183b6b;
+  background: linear-gradient(125deg, #183b6b, #285a87);
+}
+.frontline-dashboard .frontline-action-sale {
+  border-color: #eadcae;
+  background: linear-gradient(125deg, #fffdf6, #fff9e9);
+}
+.frontline-dashboard .frontline-action-icon {
+  width: 50px;
+  height: 50px;
+  border-radius: 15px;
+}
+.frontline-dashboard .frontline-sales-panel,
+.frontline-dashboard .frontline-catalog-panel {
+  border-color: #e2e9f1;
+  border-radius: 21px;
+  box-shadow: 0 9px 28px #1b35520b;
+}
+.frontline-dashboard .frontline-sales-panel {
+  gap: 18px;
+  margin-top: 0;
+  padding: 23px;
+}
+.frontline-dashboard .frontline-catalog-panel {
+  padding: 22px;
+}
+.frontline-dashboard .frontline-goal-card {
+  padding: 20px;
+  border-color: #dce7f1;
+  border-radius: 18px;
+  background:
+    radial-gradient(circle at 100% 0%, #e5f2f2 0, transparent 37%),
+    linear-gradient(135deg, #f7faff, #fff 74%);
+}
+.frontline-dashboard .frontline-goal-heading h3 {
+  font-size: clamp(1.25rem, 1.1rem + .45vw, 1.65rem);
+  letter-spacing: -.035em;
+}
+.frontline-dashboard .frontline-goal-progress {
+  height: 12px;
+  background: #e8edf3;
+}
+.frontline-dashboard .frontline-sales-chart {
+  min-width: 0;
+  padding: 19px 20px 15px;
+  border: 1px solid #e6ebf1;
+  border-radius: 18px;
+  background: linear-gradient(180deg, #fff, #fbfcfe);
+}
+.frontline-dashboard .frontline-chart-heading,
+.sales-goals-chart-heading {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 16px;
+}
+.frontline-dashboard .frontline-chart-heading h3,
+.sales-goals-chart-heading h3 {
+  margin: 3px 0 0;
+  color: #203653;
+  font-size: 1.05rem;
+  letter-spacing: -.02em;
+}
+.frontline-dashboard .frontline-chart-heading p,
+.sales-goals-chart-heading p {
+  margin: 5px 0 0;
+  color: #758298;
+  font-size: .81rem;
+  line-height: 1.5;
+}
+.frontline-dashboard .frontline-chart-legend,
+.sales-goals-chart-legend {
+  display: flex;
+  align-items: center;
+  gap: 14px;
+  flex: 0 0 auto;
+  padding-top: 7px;
+  color: #67758a;
+  font-size: .75rem;
+}
+.frontline-dashboard .frontline-chart-legend span,
+.sales-goals-chart-legend span {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+}
+.legend-dot {
+  display: inline-block;
+  width: 9px;
+  height: 9px;
+  border-radius: 50%;
+  background: #318b68;
+}
+.legend-dot.expected {
+  background: #d49c1f;
+}
+.legend-dot.target {
+  background: #d5e0ee;
+  border: 1px solid #b7c7d9;
+}
+.frontline-dashboard .frontline-chart-wrap {
+  height: 240px;
+  margin-top: 9px;
+}
+.frontline-dashboard .frontline-chart-wrap .recharts-wrapper,
+.sales-goals-chart-wrap .recharts-wrapper {
+  outline: none;
+}
+.frontline-dashboard .section-block {
+  margin-top: 26px;
+  padding: 20px;
+  border: 1px solid #e4eaf1;
+  border-radius: 19px;
+  background: #fff;
+  box-shadow: 0 8px 24px #20334c09;
+}
+.sales-goals-workspace > .panel {
+  display: grid;
+  gap: 16px;
+  padding: 23px;
+  border-color: #e2e9f1;
+  border-radius: 21px;
+  box-shadow: 0 9px 28px #1b35520b;
+}
+.sales-goals-workspace .sales-goal-period-label {
+  margin: -10px 0 0;
+}
+.sales-goals-chart-panel {
+  padding: 19px 20px 14px;
+  border: 1px solid #e4eaf1;
+  border-radius: 18px;
+  background: linear-gradient(180deg, #fff, #fbfcfe);
+}
+.goal-chart-summary {
+  display: grid;
+  justify-items: end;
+  gap: 2px;
+  min-width: 84px;
+  padding: 9px 12px;
+  border: 1px solid #d9e9df;
+  border-radius: 13px;
+  background: #f2faf5;
+}
+.goal-chart-summary strong {
+  color: #24734f;
+  font-size: 1.2rem;
+  line-height: 1.1;
+  font-variant-numeric: tabular-nums;
+}
+.goal-chart-summary small {
+  color: #789184;
+  font-size: .75rem;
+  font-weight: 600;
+}
+.goal-chart-summary span {
+  color: #62786c;
+  font-size: .66rem;
+  white-space: nowrap;
+}
+.sales-goals-chart-legend {
+  justify-content: flex-end;
+  padding: 13px 0 3px;
+}
+.sales-goals-chart-scroll {
+  max-height: 560px;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+}
+.sales-goals-chart-wrap {
+  min-width: 0;
+}
+.sales-goal-realized {
+  color: #24734f;
+  font-variant-numeric: tabular-nums;
+}
+.sales-goals-table td,
+.sales-goals-table th {
+  white-space: nowrap;
+}
+.sales-goals-table td:first-child {
+  min-width: 170px;
+}
+.sales-goals-table td:nth-child(3) {
+  color: #24734f;
+}
+@media (max-width: 900px) {
+  .management-dashboard .dashboard-metric-groups {
+    grid-template-columns: 1fr;
+  }
+  .management-dashboard .dashboard-grid {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .management-dashboard > .page-heading {
+    align-items: flex-start;
+    flex-direction: column;
+    gap: 18px;
+  }
+  .management-dashboard > .page-heading .heading-actions {
+    width: 100%;
+  }
+}
+@media (max-width: 620px) {
+  .management-dashboard > .page-heading,
+  .frontline-dashboard > .page-heading {
+    min-height: 0;
+    padding: 22px 20px;
+    border-radius: 19px;
+  }
+  .management-dashboard .dashboard-metric-group {
+    padding: 15px;
+  }
+  .management-dashboard .stat-card {
+    min-height: 106px;
+    padding: 13px;
+  }
+  .frontline-dashboard .frontline-actions {
+    gap: 11px;
+  }
+  .frontline-dashboard .frontline-action-card {
+    min-height: 94px;
+    padding: 17px;
+    border-radius: 16px;
+  }
+  .frontline-dashboard .frontline-sales-panel,
+  .frontline-dashboard .frontline-catalog-panel,
+  .frontline-dashboard .section-block,
+  .sales-goals-workspace > .panel {
+    padding: 16px;
+    border-radius: 17px;
+  }
+  .frontline-dashboard .frontline-chart-heading,
+  .sales-goals-chart-heading {
+    flex-direction: column;
+    gap: 10px;
+  }
+  .frontline-dashboard .frontline-chart-legend {
+    padding-top: 0;
+  }
+  .frontline-dashboard .frontline-sales-chart,
+  .sales-goals-chart-panel {
+    padding: 15px 13px 10px;
+    border-radius: 15px;
+  }
+  .frontline-dashboard .frontline-chart-wrap {
+    height: 220px;
+    margin-left: -6px;
+  }
+  .goal-chart-summary {
+    justify-items: start;
+  }
+  .sales-goals-chart-legend {
+    justify-content: flex-start;
+  }
+  .sales-goals-chart-scroll {
+    margin-inline: -4px;
+  }
+  .sales-goals-chart-wrap {
+    min-width: 320px;
+  }
+}

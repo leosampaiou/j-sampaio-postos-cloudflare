@@ -135,3 +135,43 @@ export function calculateSalesGoalProgress(
         : 0,
   };
 }
+
+export function buildSalesGoalTrend(
+  dailySales: { date: string; salesCents: number }[],
+  targetCents: number,
+  daysInMonth: number
+) {
+  if (
+    !Number.isSafeInteger(targetCents) ||
+    targetCents < 0 ||
+    !Number.isInteger(daysInMonth) ||
+    daysInMonth < 28 ||
+    daysInMonth > 31 ||
+    dailySales.length > daysInMonth
+  )
+    throw new RangeError("Os valores da série da meta são inválidos.");
+
+  let cumulativeSalesCents = 0;
+  return dailySales.map((day, index) => {
+    const dayNumber = Number(day.date.slice(-2));
+    if (
+      !/^\d{4}-\d{2}-\d{2}$/.test(day.date) ||
+      dayNumber !== index + 1 ||
+      dayNumber > daysInMonth ||
+      !Number.isSafeInteger(day.salesCents) ||
+      day.salesCents < 0
+    )
+      throw new RangeError("Os valores diários de venda são inválidos.");
+    cumulativeSalesCents += day.salesCents;
+    if (!Number.isSafeInteger(cumulativeSalesCents) || cumulativeSalesCents > MAX_INTEGER)
+      throw new RangeError("O acumulado do gráfico excede o limite permitido.");
+    return {
+      day: dayNumber,
+      cumulativeSalesCents,
+      expectedSalesCents:
+        targetCents > 0
+          ? Math.round((targetCents * (index + 1)) / daysInMonth)
+          : null,
+    };
+  });
+}

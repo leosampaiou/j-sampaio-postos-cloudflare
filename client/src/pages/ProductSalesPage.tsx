@@ -754,7 +754,7 @@ function SalesGoalRow({
   goal,
   month,
 }: {
-  goal: { employeeId: number; employeeName: string; targetCents: number | null };
+  goal: { employeeId: number; employeeName: string; targetCents: number | null; salesCents: number };
   month: string;
 }) {
   const utils = trpc.useUtils();
@@ -810,6 +810,7 @@ function SalesGoalRow({
           </Button>
         </div>
       </td>
+      <td><strong className="sales-goal-realized">{money(goal.salesCents)}</strong></td>
       <td>{goal.targetCents === null ? <span className="status-badge neutral">Não definida</span> : money(goal.targetCents)}</td>
     </tr>
   );
@@ -818,6 +819,19 @@ function SalesGoalRow({
 function SalesGoals() {
   const [month, setMonth] = useState(() => businessDateInSaoPaulo().slice(0, 7));
   const query = trpc.products.salesGoals.useQuery({ month });
+  const chartData = (query.data ?? []).map(goal => ({
+    employeeName: goal.employeeName,
+    salesCents: goal.salesCents,
+    targetCents: goal.targetCents ?? 0,
+  }));
+  const targetCount = chartData.filter(goal => goal.targetCents > 0).length;
+  const reachedCount = chartData.filter(goal => goal.targetCents > 0 && goal.salesCents >= goal.targetCents).length;
+  const compactMoney = (value: number) => {
+    const reais = value / 100;
+    return reais >= 1_000
+      ? `R$${(reais / 1_000).toLocaleString("pt-BR", { maximumFractionDigits: 1 })}k`
+      : `R$${Math.round(reais).toLocaleString("pt-BR")}`;
+  };
   const monthLabel = new Date(`${month}-01T12:00:00`).toLocaleDateString("pt-BR", {
     month: "long",
     year: "numeric",
@@ -845,6 +859,45 @@ function SalesGoals() {
           />
         </div>
         <p className="sales-goal-period-label">Configurando metas para {monthLabel}.</p>
+        {query.data?.length ? (
+          <section className="sales-goals-chart-panel" aria-label="Comparação entre vendas realizadas e metas">
+            <div className="sales-goals-chart-heading">
+              <div>
+                <span className="eyebrow">DESEMPENHO DA EQUIPE</span>
+                <h3>Vendido x meta</h3>
+                <p>Comparação do total vendido com a meta individual em {monthLabel}.</p>
+              </div>
+              <div className="goal-chart-summary">
+                <strong>
+                  {targetCount ? reachedCount : "—"}
+                  {targetCount > 0 && <small>/{targetCount}</small>}
+                </strong>
+                <span>{targetCount ? "metas atingidas" : "defina metas para comparar"}</span>
+              </div>
+            </div>
+            <div className="sales-goals-chart-legend" aria-label="Legenda do gráfico">
+              <span><i className="legend-dot actual" />Vendido</span>
+              <span><i className="legend-dot target" />Meta</span>
+            </div>
+            <div className="sales-goals-chart-scroll">
+              <div className="sales-goals-chart-wrap" style={{ height: `${Math.max(220, chartData.length * 48)}px` }}>
+                <ResponsiveContainer width="100%" height="100%">
+                  <BarChart data={chartData} layout="vertical" margin={{ top: 5, right: 16, left: 4, bottom: 2 }} barCategoryGap={12}>
+                    <CartesianGrid strokeDasharray="3 4" horizontal={false} stroke="#e9eef4" />
+                    <XAxis type="number" axisLine={false} tickLine={false} tick={{ fontSize: 10, fill: "#78869a" }} tickFormatter={value => compactMoney(Number(value))} />
+                    <YAxis type="category" dataKey="employeeName" axisLine={false} tickLine={false} width={112} tick={{ fontSize: 11, fill: "#58677c" }} />
+                    <Tooltip
+                      formatter={(value: number, name: string) => [money(Number(value)), name]}
+                      contentStyle={{ borderRadius: 12, border: "1px solid #e4eaf1", boxShadow: "0 8px 22px #20334c16" }}
+                    />
+                    <Bar dataKey="targetCents" name="Meta mensal" fill="#d5e0ee" radius={[0, 5, 5, 0]} maxBarSize={15} />
+                    <Bar dataKey="salesCents" name="Vendido no mês" fill="#318b68" radius={[0, 5, 5, 0]} maxBarSize={15} />
+                  </BarChart>
+                </ResponsiveContainer>
+              </div>
+            </div>
+          </section>
+        ) : null}
         {query.isLoading ? (
           <div className="product-empty-state">Carregando frentistas…</div>
         ) : query.isError ? (
@@ -852,7 +905,7 @@ function SalesGoals() {
         ) : query.data?.length ? (
           <div className="table-scroll" role="region" aria-label="Metas mensais dos frentistas" tabIndex={0}>
             <table className="data-table sales-goals-table">
-              <thead><tr><th>Frentista</th><th>Definir meta mensal (R$)</th><th>Meta atual</th></tr></thead>
+              <thead><tr><th>Frentista</th><th>Definir meta mensal (R$)</th><th>Vendido no mês</th><th>Meta atual</th></tr></thead>
               <tbody>
                 {query.data.map(goal => (
                   <SalesGoalRow key={goal.employeeId} goal={goal} month={month} />

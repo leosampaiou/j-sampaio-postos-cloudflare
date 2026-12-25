@@ -9,13 +9,15 @@ import {
   employees,
   productSaleItems,
   productSales,
+  productSalesGoals,
   productStockMovements,
   products,
   unitSettings,
 } from "../../drizzle/schema.pg";
-import { businessDateInSaoPaulo, businessTimeInSaoPaulo, isValidCalendarDate, shiftInSaoPaulo } from "../../shared/businessDate";
+import { businessDateInSaoPaulo, businessTimeInSaoPaulo, isValidCalendarDate, lastDayOfMonth, shiftInSaoPaulo } from "../../shared/businessDate";
 import { calculateClosureDifferenceCents } from "../../shared/closureFinancials";
-import { adjustTrackedStock, calculateSaleLine, sumSaleLines } from "../../shared/productSales";
+import { calendarDaysInclusive } from "../../shared/inventory";
+import { adjustTrackedStock, calculateSalesGoalProgress, calculateSaleLine, sumSaleLines } from "../../shared/productSales";
 import {
   productStockEntryInputSchema,
   stockAfterDelta,
@@ -25,6 +27,7 @@ import { managerProcedure, protectedProcedure, router } from "../_core/trpc";
 const MAX_INTEGER = 2_147_483_647;
 const positiveId = z.number().int().positive().max(MAX_INTEGER);
 const dateSchema = z.string().refine(isValidCalendarDate, "Data inválida.");
+const monthSchema = z.string().regex(/^\d{4}-(0[1-9]|1[0-2])$/, "Informe um mês válido.");
 const shiftSchema = z.enum(["manha", "tarde", "noite"]);
 const commissionModeSchema = z.enum(["none", "percent", "fixed"]);
 const commissionSettingKey = "productCommissionsEnabled";
@@ -261,6 +264,168 @@ export const productsRouter = router({
         eq(unitSettings.settingKey, commissionSettingKey)
       )).limit(1);
     return { enabled: setting?.value === "true" };
+  }),
+
+  myDashboard: protectedProcedure.query(async ({ ctx }) => {
+    if (ctx.user.role !== "frentista")
+      throw new TRPCError({ code: "FORBIDDEN", message: "Este resumo está disponível apenas na conta do frentista." });
+    const today = businessDateInSaoPaulo();
+    const month = today.slice(0, 7);
+    const monthStart = `${month}-01`;
+    const monthEnd = lastDayOfMonth(today);
+    const [employee] = await ctx.db.select({ id: employees.id })
+      .from(employees).where(and(
+        eq(employees.unitId, ctx.user.unitId),
+        eq(employees.linkedUserId, ctx.user.id),
+        eq(employees.active, true)
+      )).limit(1);
+    if (!employee)
+      return {
+        employeeLinked: false,
+        month,
+        salesCents: 0,
+        commissionCents: 0,
+        units: 0,
+        salesCount: 0,
+        targetCents: 0,
+        remainingCents: 0,
+        daysRemaining: calendarDaysInclusive(today, monthEnd),
+        dailyRequiredCents: 0,
+      };
+    const salesCondition = and(
+      eq(productSales.unitId, ctx.user.unitId),
+      eq(productSales.employeeId, employee.id),
+      gte(productSales.closureDate, monthStart),
+      lte(productSales.closureDate, today),
+      isNull(productSales.canceledAt)
+    );
+    const [sales, items, goals] = await Promise.all([
+      ctx.db.select({
+        id: productSales.id,
+        totalCents: productSales.totalCents,
+        commissionCents: productSales.commissionCents,
+      }).from(productSales).where(salesCondition),
+      ctx.db.select({ quantity: productSaleItems.quantity })
+        .from(productSaleItems)
+        .innerJoin(productSales, eq(productSaleItems.saleId, productSales.id))
+        .where(salesCondition),
+      ctx.db.select({ targetCents: productSalesGoals.targetCents })
+        .from(productSalesGoals).where(and(
+          eq(productSalesGoals.unitId, ctx.user.unitId),
+          eq(productSalesGoals.employeeId, employee.id),
+          eq(productSalesGoals.month, month)
+        )).limit(1),
+    ]);
+    const salesCents = checkedTotal(
+      sales.reduce((sum, sale) => sum + sale.totalCents, 0),
+      "O total de vendas do mês excede o limite permitido."
+    );
+    const commissionCents = checkedTotal(
+      sales.reduce((sum, sale) => sum + sale.commissionCents, 0),
+      "O total de comissões do mês excede o limite permitido."
+    );
+    const units = checkedTotal(
+      items.reduce((sum, item) => sum + item.quantity, 0),
+      "A quantidade de produtos vendidos excede o limite permitido."
+    );
+    const targetCents = goals[0]?.targetCents ?? 0;
+    const daysRemaining = calendarDaysInclusive(today, monthEnd);
+    const progress = calculateSalesGoalProgress(
+      salesCents,
+      targetCents,
+      daysRemaining
+    );
+    return {
+      employeeLinked: true,
+      month,
+      salesCents,
+      commissionCents,
+      units,
+      salesCount: sales.length,
+      targetCents,
+      remainingCents: progress.remainingCents,
+      daysRemaining,
+      dailyRequiredCents: progress.dailyRequiredCents,
+    };
+  }),
+
+  salesGoals: managerProcedure.input(z.object({ month: monthSchema }))
+    .query(async ({ input, ctx }) => ctx.db.select({
+      employeeId: employees.id,
+      employeeName: employees.fullName,
+      targetCents: productSalesGoals.targetCents,
+    }).from(employees)
+      .innerJoin(appUsers, eq(employees.linkedUserId, appUsers.id))
+      .leftJoin(productSalesGoals, and(
+        eq(productSalesGoals.unitId, ctx.user.unitId),
+        eq(productSalesGoals.employeeId, employees.id),
+        eq(productSalesGoals.month, input.month)
+      ))
+      .where(and(
+        eq(employees.unitId, ctx.user.unitId),
+        eq(employees.active, true),
+        eq(appUsers.role, "frentista"),
+        eq(appUsers.active, true)
+      ))
+      .orderBy(asc(employees.fullName))),
+
+  setSalesGoal: managerProcedure.input(z.object({
+    employeeId: positiveId,
+    month: monthSchema,
+    targetCents: z.number().int().min(0).max(MAX_INTEGER),
+  })).mutation(async ({ input, ctx }) => {
+    const now = new Date();
+    return ctx.db.transaction(async tx => {
+      const [employee] = await tx.select({ id: employees.id })
+        .from(employees)
+        .innerJoin(appUsers, eq(employees.linkedUserId, appUsers.id))
+        .where(and(
+          eq(employees.id, input.employeeId),
+          eq(employees.unitId, ctx.user.unitId),
+          eq(employees.active, true),
+          eq(appUsers.role, "frentista"),
+          eq(appUsers.active, true)
+        )).limit(1);
+      if (!employee)
+        throw new TRPCError({ code: "NOT_FOUND", message: "Frentista ativo não encontrado nesta unidade." });
+      const [previous] = await tx.select({
+        id: productSalesGoals.id,
+        targetCents: productSalesGoals.targetCents,
+      }).from(productSalesGoals).where(and(
+        eq(productSalesGoals.unitId, ctx.user.unitId),
+        eq(productSalesGoals.employeeId, input.employeeId),
+        eq(productSalesGoals.month, input.month)
+      )).limit(1).for("update");
+      const [saved] = await tx.insert(productSalesGoals).values({
+        unitId: ctx.user.unitId,
+        employeeId: input.employeeId,
+        month: input.month,
+        targetCents: input.targetCents,
+        createdBy: ctx.user.id,
+        updatedBy: ctx.user.id,
+        createdAt: now,
+        updatedAt: now,
+      }).onConflictDoUpdate({
+        target: [productSalesGoals.unitId, productSalesGoals.employeeId, productSalesGoals.month],
+        set: {
+          targetCents: input.targetCents,
+          updatedBy: ctx.user.id,
+          updatedAt: now,
+        },
+      }).returning({ id: productSalesGoals.id });
+      await tx.insert(auditEvents).values({
+        unitId: ctx.user.unitId,
+        userId: ctx.user.id,
+        targetType: "productSalesGoal",
+        targetId: saved.id,
+        action: "monthly_sales_goal_set",
+        field: "targetCents",
+        beforeValue: String(previous?.targetCents ?? 0),
+        afterValue: String(input.targetCents),
+        reason: `Meta de vendas de produtos para ${input.month}.`,
+      });
+      return { success: true, targetCents: input.targetCents };
+    });
   }),
 
   save: managerProcedure.input(z.object({

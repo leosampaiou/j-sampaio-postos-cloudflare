@@ -9,7 +9,7 @@ import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import QueryError from "@/components/QueryError";
 import { toast } from "sonner";
-import { Barcode, Camera, CameraOff, Check, CheckCircle2, CircleAlert, Clock3, Minus, Plus, ShoppingCart, Trash2, Boxes, ChartNoAxesCombined, ClipboardList, PackagePlus } from "lucide-react";
+import { Barcode, Camera, CameraOff, Check, CheckCircle2, CircleAlert, Clock3, Minus, Plus, ShoppingCart, Trash2, Boxes, ChartNoAxesCombined, ClipboardList, PackagePlus, Target } from "lucide-react";
 import { Bar, BarChart, CartesianGrid, ResponsiveContainer, Tooltip, XAxis, YAxis } from "recharts";
 
 type User = { id: number; fullName: string; role: "frentista" | "gerente" | "administrador" };
@@ -131,6 +131,7 @@ function SaleRegister({ user }: { user: User }) {
       void Promise.all([
         utils.products.slot.invalidate(),
         utils.products.report.invalidate(),
+        utils.products.myDashboard.invalidate(),
         utils.products.catalog.invalidate(),
         utils.products.list.invalidate(),
         utils.products.stockHistory.invalidate(),
@@ -731,7 +732,7 @@ function SalesAndCommissions({ period }: { period: SharedPeriod }) {
   const query = trpc.products.report.useQuery({ from: period.from || undefined, to: period.to || undefined }, { enabled: !period.invalid });
   const commission = trpc.products.commissionStatus.useQuery();
   const utils = trpc.useUtils();
-  const cancel = trpc.products.cancel.useMutation({ onSuccess: async () => { await Promise.all([utils.products.report.invalidate(), utils.products.slot.invalidate(), utils.products.list.invalidate(), utils.products.stockHistory.invalidate()]); toast.success("Venda cancelada com justificativa e trilha de auditoria."); }, onError: error => toast.error(error.message) });
+  const cancel = trpc.products.cancel.useMutation({ onSuccess: async () => { await Promise.all([utils.products.report.invalidate(), utils.products.myDashboard.invalidate(), utils.products.slot.invalidate(), utils.products.list.invalidate(), utils.products.stockHistory.invalidate()]); toast.success("Venda cancelada com justificativa e trilha de auditoria."); }, onError: error => toast.error(error.message) });
   const setEnabled = trpc.products.setCommissionsEnabled.useMutation({ onSuccess: async () => { await utils.products.commissionStatus.invalidate(); toast.success("Configuração de comissão atualizada. Vendas passadas permanecem inalteradas."); }, onError: error => toast.error(error.message) });
   const totalSales = query.data?.sellers.reduce((sum, seller) => sum + seller.salesCents, 0) ?? 0;
   const totalCommission = query.data?.sellers.reduce((sum, seller) => sum + seller.commissionCents, 0) ?? 0;
@@ -749,8 +750,126 @@ function SalesAndCommissions({ period }: { period: SharedPeriod }) {
   </div>;
 }
 
+function SalesGoalRow({
+  goal,
+  month,
+}: {
+  goal: { employeeId: number; employeeName: string; targetCents: number | null };
+  month: string;
+}) {
+  const utils = trpc.useUtils();
+  const [value, setValue] = useState(
+    goal.targetCents === null
+      ? ""
+      : (goal.targetCents / 100).toFixed(2).replace(".", ",")
+  );
+  const mutation = trpc.products.setSalesGoal.useMutation({
+    onSuccess: async () => {
+      await utils.products.salesGoals.invalidate({ month });
+      toast.success(`Meta mensal salva para ${goal.employeeName}.`);
+    },
+    onError: error => toast.error(error.message),
+  });
+  const save = () => {
+    const targetCents = parseCurrencyCents(value);
+    if (targetCents === null || targetCents < 0) {
+      toast.error("Informe uma meta válida em reais.");
+      return;
+    }
+    mutation.mutate({ employeeId: goal.employeeId, month, targetCents });
+  };
+
+  useEffect(() => {
+    setValue(
+      goal.targetCents === null
+        ? ""
+        : (goal.targetCents / 100).toFixed(2).replace(".", ",")
+    );
+  }, [goal.targetCents, month]);
+
+  return (
+    <tr>
+      <td><strong>{goal.employeeName}</strong></td>
+      <td>
+        <div className="sales-goal-edit">
+          <Input
+            aria-label={`Meta mensal de ${goal.employeeName} em reais`}
+            inputMode="decimal"
+            value={value}
+            onChange={event => setValue(event.target.value)}
+            placeholder="0,00"
+            disabled={mutation.isPending}
+          />
+          <Button
+            type="button"
+            variant="outline"
+            disabled={mutation.isPending}
+            onClick={save}
+          >
+            {mutation.isPending ? "Salvando…" : "Salvar"}
+          </Button>
+        </div>
+      </td>
+      <td>{goal.targetCents === null ? <span className="status-badge neutral">Não definida</span> : money(goal.targetCents)}</td>
+    </tr>
+  );
+}
+
+function SalesGoals() {
+  const [month, setMonth] = useState(() => businessDateInSaoPaulo().slice(0, 7));
+  const query = trpc.products.salesGoals.useQuery({ month });
+  const monthLabel = new Date(`${month}-01T12:00:00`).toLocaleDateString("pt-BR", {
+    month: "long",
+    year: "numeric",
+  });
+  return (
+    <div className="management-workspace sales-goals-workspace">
+      <section className="panel">
+        <div className="product-section-heading">
+          <div>
+            <span className="eyebrow">ACOMPANHAMENTO INDIVIDUAL</span>
+            <h2>Metas mensais de vendas</h2>
+            <p>Defina o valor de vendas de produtos esperado para cada frentista. Cada pessoa acompanha apenas a própria meta e o próprio resultado.</p>
+          </div>
+          <Target size={22} aria-hidden="true" />
+        </div>
+        <div className="field sales-goal-month-field">
+          <Label htmlFor="sales-goal-month">Mês das metas</Label>
+          <Input
+            id="sales-goal-month"
+            type="month"
+            value={month}
+            onChange={event => {
+              if (event.target.value) setMonth(event.target.value);
+            }}
+          />
+        </div>
+        <p className="sales-goal-period-label">Configurando metas para {monthLabel}.</p>
+        {query.isLoading ? (
+          <div className="product-empty-state">Carregando frentistas…</div>
+        ) : query.isError ? (
+          <QueryError message="Não foi possível carregar as metas." retry={() => query.refetch()} />
+        ) : query.data?.length ? (
+          <div className="table-scroll" role="region" aria-label="Metas mensais dos frentistas" tabIndex={0}>
+            <table className="data-table sales-goals-table">
+              <thead><tr><th>Frentista</th><th>Definir meta mensal (R$)</th><th>Meta atual</th></tr></thead>
+              <tbody>
+                {query.data.map(goal => (
+                  <SalesGoalRow key={goal.employeeId} goal={goal} month={month} />
+                ))}
+              </tbody>
+            </table>
+          </div>
+        ) : (
+          <div className="product-empty-state">Não há frentistas ativos com conta vinculada nesta unidade.</div>
+        )}
+      </section>
+    </div>
+  );
+}
+
 export default function ProductSalesPage({ user, management }: { user: User; management: boolean }) {
-  const [activeTab, setActiveTab] = useState<"overview" | "catalog" | "stock" | "sales">("overview");
+  const [activeTab, setActiveTab] = useState<"overview" | "catalog" | "stock" | "sales" | "goals">("overview");
   const [preset, setPreset] = useState<PeriodPreset>("month");
   const [customFrom, setCustomFrom] = useState(() => businessDateInSaoPaulo());
   const [customTo, setCustomTo] = useState(() => businessDateInSaoPaulo());
@@ -764,6 +883,7 @@ export default function ProductSalesPage({ user, management }: { user: User; man
     { id: "catalog", label: "Catálogo", icon: ClipboardList },
     { id: "stock", label: "Estoque e entradas", icon: Boxes },
     { id: "sales", label: "Vendas e comissões", icon: ShoppingCart },
+    { id: "goals", label: "Metas", icon: Target },
   ] as const;
   return <div className="product-sales-workspace">
     <div className="product-page-header"><div><span className="eyebrow">PRODUTOS · OPERAÇÃO E GESTÃO</span><h1>Produtos</h1><p>Catálogo, estoque e desempenho das vendas em uma visão organizada.</p></div><Link href="/registrar-venda" className="product-register-sale"><ShoppingCart size={17} /> Registrar venda</Link></div>
@@ -773,6 +893,7 @@ export default function ProductSalesPage({ user, management }: { user: User; man
       {activeTab === "catalog" && <CatalogManager />}
       {activeTab === "stock" && <StockManagement />}
       {activeTab === "sales" && <SalesAndCommissions period={period} />}
+      {activeTab === "goals" && <SalesGoals />}
     </main>
   </div>;
 }

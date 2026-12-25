@@ -1231,3 +1231,183 @@
     display: none;
   }
 }
+
+.frontline-sales-panel,
+.frontline-catalog-panel {
+  display: grid;
+  gap: 16px;
+  margin-top: 20px;
+  padding: 20px;
+}
+.frontline-sales-panel > .product-section-heading,
+.frontline-catalog-panel > .product-section-heading {
+  margin: 0;
+}
+.frontline-sales-panel > .product-section-heading > svg {
+  flex: 0 0 auto;
+  color: #315b96;
+}
+.frontline-sales-stats {
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 12px;
+}
+.frontline-goal-card {
+  display: grid;
+  gap: 12px;
+  padding: 17px 18px;
+  border: 1px solid #e1e8f2;
+  border-radius: 14px;
+  background: linear-gradient(135deg, #f8faff, #fff);
+}
+.frontline-goal-heading,
+.frontline-goal-details {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 14px;
+}
+.frontline-goal-heading > svg {
+  flex: 0 0 auto;
+  color: #315b96;
+}
+.frontline-goal-heading h3 {
+  margin: 4px 0 0;
+  color: #1b2e4b;
+  font-size: 1.15rem;
+}
+.frontline-goal-progress {
+  height: 11px;
+  overflow: hidden;
+  border-radius: 999px;
+  background: #e7edf5;
+}
+.frontline-goal-progress span {
+  display: block;
+  height: 100%;
+  border-radius: inherit;
+  background: linear-gradient(90deg, #315b96, #42a879);
+  transition: width 180ms ease;
+}
+.frontline-goal-details {
+  color: #65748a;
+  font-size: .84rem;
+}
+.frontline-goal-details strong {
+  color: #1d385e;
+  text-align: right;
+}
+.frontline-goal-daily {
+  margin: 0;
+  color: #65748a;
+  font-size: .88rem;
+  line-height: 1.55;
+}
+.frontline-goal-daily strong {
+  color: #1d385e;
+}
+.frontline-catalog-search {
+  max-width: 540px;
+  gap: 6px;
+}
+.frontline-catalog-list {
+  display: grid;
+  border-top: 1px solid #e8edf3;
+}
+.frontline-catalog-item {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 16px;
+  padding: 13px 2px;
+  border-bottom: 1px solid #e8edf3;
+}
+.frontline-catalog-copy,
+.frontline-catalog-stock {
+  display: grid;
+  gap: 4px;
+  min-width: 0;
+}
+.frontline-catalog-copy strong {
+  color: #203552;
+}
+.frontline-catalog-copy small {
+  overflow-wrap: anywhere;
+  color: #718097;
+  font-size: .78rem;
+}
+.frontline-catalog-stock {
+  flex: 0 0 auto;
+  text-align: right;
+}
+.frontline-catalog-stock strong {
+  color: #203552;
+}
+.frontline-catalog-stock span {
+  color: #4e6a5d;
+  font-size: .78rem;
+}
+.frontline-catalog-stock .out-of-stock {
+  color: #b23939;
+  font-weight: 700;
+}
+
+@media (max-width: 620px) {
+  .frontline-sales-panel,
+  .frontline-catalog-panel {
+    padding: 15px;
+  }
+  .frontline-sales-stats {
+    grid-template-columns: 1fr;
+  }
+  .frontline-goal-details {
+    align-items: flex-start;
+    flex-direction: column;
+    gap: 5px;
+  }
+  .frontline-goal-details strong {
+    text-align: left;
+  }
+  .frontline-catalog-item {
+    align-items: flex-start;
+  }
+  .frontline-catalog-stock {
+    max-width: 45%;
+  }
+}
+.sales-goals-workspace .product-section-heading > svg {
+  flex: 0 0 auto;
+  color: #315b96;
+}
+.sales-goal-month-field {
+  max-width: 240px;
+  gap: 6px;
+}
+.sales-goal-period-label {
+  margin: -7px 0 0;
+  color: #718097;
+  font-size: .85rem;
+  text-transform: capitalize;
+}
+.sales-goals-table th,
+.sales-goals-table td {
+  vertical-align: middle;
+}
+.sales-goal-edit {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-width: 230px;
+}
+.sales-goal-edit input {
+  max-width: 150px;
+}
+@media (max-width: 620px) {
+  .sales-goal-edit {
+    align-items: stretch;
+    flex-direction: column;
+    min-width: 150px;
+  }
+  .sales-goal-edit input {
+    max-width: none;
+  }
+}

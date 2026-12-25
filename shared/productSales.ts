@@ -111,3 +111,27 @@ export function expectedClosureSalesCents(
     throw new RangeError("O total esperado excede o limite permitido.");
   return expected;
 }
+
+export function calculateSalesGoalProgress(
+  salesCents: number,
+  targetCents: number,
+  daysRemaining: number
+) {
+  if (
+    !Number.isSafeInteger(salesCents) ||
+    salesCents < 0 ||
+    !Number.isSafeInteger(targetCents) ||
+    targetCents < 0 ||
+    !Number.isSafeInteger(daysRemaining) ||
+    daysRemaining < 0
+  )
+    throw new RangeError("Os valores de progresso da meta são inválidos.");
+  const remainingCents = Math.max(0, targetCents - salesCents);
+  return {
+    remainingCents,
+    dailyRequiredCents:
+      remainingCents > 0 && daysRemaining > 0
+        ? Math.ceil(remainingCents / daysRemaining)
+        : 0,
+  };
+}

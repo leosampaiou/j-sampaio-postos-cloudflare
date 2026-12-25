@@ -1,12 +1,28 @@
 import { describe, expect, it } from "vitest";
 import {
   adjustTrackedStock,
+  calculateSalesGoalProgress,
   calculateSaleLine,
   expectedClosureSalesCents,
   sumSaleLines,
 } from "./productSales";
 
 describe("product sale snapshots", () => {
+  it("calculates the remaining sales goal and average daily pace", () => {
+    expect(calculateSalesGoalProgress(20_000, 50_000, 10)).toEqual({
+      remainingCents: 30_000,
+      dailyRequiredCents: 3_000,
+    });
+    expect(calculateSalesGoalProgress(55_000, 50_000, 10)).toEqual({
+      remainingCents: 0,
+      dailyRequiredCents: 0,
+    });
+    expect(calculateSalesGoalProgress(0, 0, 10)).toEqual({
+      remainingCents: 0,
+      dailyRequiredCents: 0,
+    });
+  });
+
   it("adjusts tracked stock for sales, corrections and cancellations", () => {
     expect(adjustTrackedStock(8, -3)).toBe(5);
     expect(adjustTrackedStock(5, 2)).toBe(7);

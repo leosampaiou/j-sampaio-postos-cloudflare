@@ -371,6 +371,46 @@ export const productSaleItems = pgTable(
   t => [index("product_sale_item_sale_idx").on(t.saleId)]
 );
 
+export const productSalesGoals = pgTable(
+  "productSalesGoals",
+  {
+    id: serial("id").primaryKey(),
+    unitId: integer("unitId")
+      .notNull()
+      .references(() => units.id),
+    employeeId: integer("employeeId")
+      .notNull()
+      .references(() => employees.id),
+    month: varchar("month", { length: 7 }).notNull(),
+    targetCents: integer("targetCents").notNull(),
+    createdBy: integer("createdBy")
+      .notNull()
+      .references(() => appUsers.id),
+    updatedBy: integer("updatedBy")
+      .notNull()
+      .references(() => appUsers.id),
+    createdAt: timestamp("createdAt", { withTimezone: true, mode: "date" })
+      .defaultNow()
+      .notNull(),
+    updatedAt: timestamp("updatedAt", { withTimezone: true, mode: "date" })
+      .defaultNow()
+      .notNull(),
+  },
+  t => [
+    check(
+      "product_sales_goal_month_check",
+      sql`${t.month} ~ '^[0-9]{4}-(0[1-9]|1[0-2])$'`
+    ),
+    check("product_sales_goal_target_check", sql`${t.targetCents} >= 0`),
+    uniqueIndex("product_sales_goal_unit_employee_month_unique").on(
+      t.unitId,
+      t.employeeId,
+      t.month
+    ),
+    index("product_sales_goal_employee_month_idx").on(t.employeeId, t.month),
+  ]
+);
+
 export const productStockMovements = pgTable(
   "productStockMovements",
   {

@@ -64,6 +64,7 @@ import {
   Bell,
   Check,
   CheckCircle2,
+  ChartNoAxesCombined,
   ChevronDown,
   ChevronRight,
   CircleAlert,
@@ -79,12 +80,15 @@ import {
   LogOut,
   Menu,
   MoreHorizontal,
+  Package,
   Plus,
   Printer,
   Search,
+  ShoppingCart,
   Settings,
   ShieldCheck,
   Smartphone,
+  Target,
   UserCog,
   Users,
   Wallet,
@@ -805,6 +809,150 @@ function EmptyPanel({
   );
 }
 
+function FrontlineSalesDashboard() {
+  const query = trpc.products.myDashboard.useQuery();
+  const summary = query.data;
+  const progress = summary?.targetCents
+    ? Math.min(100, (summary.salesCents / summary.targetCents) * 100)
+    : 0;
+  const monthLabel = summary
+    ? new Date(`${summary.month}-01T12:00:00`).toLocaleDateString("pt-BR", {
+        month: "long",
+        year: "numeric",
+      })
+    : "este mês";
+
+  return (
+    <section className="frontline-sales-panel panel" aria-label="Minhas vendas e meta mensal">
+      <div className="product-section-heading">
+        <div>
+          <span className="eyebrow">MEU DESEMPENHO · {monthLabel.toLocaleUpperCase("pt-BR")}</span>
+          <h2>Minhas vendas de produtos</h2>
+          <p>Acompanhe suas vendas, comissões e o progresso da sua meta mensal.</p>
+        </div>
+        <ChartNoAxesCombined size={22} aria-hidden="true" />
+      </div>
+      {query.isLoading ? (
+        <div className="product-empty-state">Carregando seu resumo de vendas…</div>
+      ) : query.isError ? (
+        <QueryError message="Não foi possível carregar suas vendas e sua meta." retry={() => query.refetch()} />
+      ) : summary ? (
+        <>
+          {!summary.employeeLinked && (
+            <div className="inline-alert" role="status">
+              Sua conta ainda não está vinculada a um funcionário ativo. Peça ao gerente para conferir o cadastro.
+            </div>
+          )}
+          <div className="stats-grid frontline-sales-stats">
+            <StatCard icon={ShoppingCart} label="Vendas no mês" value={brl(summary.salesCents)} tone="blue" sub={`${summary.salesCount} ${summary.salesCount === 1 ? "venda" : "vendas"}`} />
+            <StatCard icon={Wallet} label="Minha comissão" value={brl(summary.commissionCents)} tone="green" sub="Comissões registradas nas vendas" />
+            <StatCard icon={Package} label="Unidades vendidas" value={summary.units.toLocaleString("pt-BR")} tone="yellow" sub="Produtos vendidos neste mês" />
+          </div>
+          <div className="frontline-goal-card">
+            <div className="frontline-goal-heading">
+              <div>
+                <span className="eyebrow">META DO MÊS</span>
+                <h3>{summary.targetCents > 0 ? brl(summary.targetCents) : "Meta ainda não definida"}</h3>
+              </div>
+              <Target size={22} aria-hidden="true" />
+            </div>
+            {summary.targetCents > 0 ? (
+              <>
+                <div
+                  className="frontline-goal-progress"
+                  role="progressbar"
+                  aria-label="Progresso da meta mensal"
+                  aria-valuemin={0}
+                  aria-valuemax={100}
+                  aria-valuenow={Math.round(progress)}
+                >
+                  <span style={{ width: `${progress}%` }} />
+                </div>
+                <div className="frontline-goal-details">
+                  <span>{Math.round(progress)}% alcançado · {brl(summary.salesCents)} vendidos</span>
+                  <strong>{summary.remainingCents > 0 ? `Faltam ${brl(summary.remainingCents)}` : "Meta atingida"}</strong>
+                </div>
+                {summary.remainingCents > 0 && summary.daysRemaining > 0 && (
+                  <p className="frontline-goal-daily">
+                    Para alcançar a meta, faltam em média <strong>{brl(summary.dailyRequiredCents)} por dia</strong> nos {summary.daysRemaining} {summary.daysRemaining === 1 ? "dia restante" : "dias restantes"}, contando hoje.
+                  </p>
+                )}
+              </>
+            ) : (
+              <p className="frontline-goal-daily">O gerente ou administrador ainda não definiu sua meta para este mês.</p>
+            )}
+          </div>
+        </>
+      ) : null}
+    </section>
+  );
+}
+
+function FrontlineProductCatalog() {
+  const [search, setSearch] = useState("");
+  const catalog = trpc.products.catalog.useQuery();
+  const filtered = useMemo(() => {
+    const term = search.trim().toLocaleLowerCase("pt-BR");
+    return (catalog.data ?? []).filter(product =>
+      `${product.name} ${product.brand ?? ""} ${product.category ?? ""} ${product.barcode}`
+        .toLocaleLowerCase("pt-BR")
+        .includes(term)
+    );
+  }, [catalog.data, search]);
+
+  return (
+    <section className="frontline-catalog-panel panel" aria-label="Catálogo e estoque de produtos">
+      <div className="product-section-heading">
+        <div>
+          <span className="eyebrow">CONSULTA RÁPIDA</span>
+          <h2>Catálogo e estoque</h2>
+          <p>Confira os produtos ativos e o saldo disponível, sem iniciar uma venda.</p>
+        </div>
+        <Link href="/registrar-venda" className="inline-link">Nova venda <ArrowRight size={15} /></Link>
+      </div>
+      <div className="field frontline-catalog-search">
+        <Label htmlFor="frontline-catalog-search">Buscar produto</Label>
+        <Input
+          id="frontline-catalog-search"
+          value={search}
+          onChange={event => setSearch(event.target.value)}
+          placeholder="Nome, marca, categoria ou código"
+        />
+      </div>
+      {catalog.isLoading ? (
+        <div className="product-empty-state">Carregando catálogo…</div>
+      ) : catalog.isError ? (
+        <QueryError message="Não foi possível carregar o catálogo." retry={() => catalog.refetch()} />
+      ) : filtered.length ? (
+        <div className="frontline-catalog-list">
+          {filtered.map(product => (
+            <article className="frontline-catalog-item" key={product.id}>
+              <div className="frontline-catalog-copy">
+                <strong>{product.name}</strong>
+                <small>{[product.brand, product.category, `Cód. ${product.barcode}`].filter(Boolean).join(" · ")}</small>
+              </div>
+              <div className="frontline-catalog-stock">
+                <strong>{brl(product.priceCents)}</strong>
+                <span className={product.stockQuantity === 0 ? "out-of-stock" : ""}>
+                  {product.stockQuantity === null
+                    ? "Estoque não controlado"
+                    : product.stockQuantity === 0
+                      ? "Esgotado"
+                      : `${product.stockQuantity.toLocaleString("pt-BR")} un. disponíveis`}
+                </span>
+              </div>
+            </article>
+          ))}
+        </div>
+      ) : (
+        <div className="product-empty-state">
+          {search.trim() ? "Nenhum produto corresponde à busca." : "Nenhum produto ativo no catálogo."}
+        </div>
+      )}
+    </section>
+  );
+}
+
 function Dashboard({ user }: { user: User }) {
   const [range, setRange] = useState("month");
   const [customFrom, setCustomFrom] = useState(dateToday());
@@ -883,6 +1031,8 @@ function Dashboard({ user }: { user: User }) {
             <ArrowRight size={20} aria-hidden="true" />
           </Link>
         </section>
+        <FrontlineSalesDashboard />
+        <FrontlineProductCatalog />
         <section className="section-block">
           <SectionTitle
             title="Meus fechamentos recentes"

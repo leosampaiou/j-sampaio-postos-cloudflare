@@ -57,6 +57,13 @@
       "when": 1798124911920,
       "tag": "0007_closure_non_sale_liters",
       "breakpoints": true
+    },
+    {
+      "idx": 8,
+      "version": "7",
+      "when": 1798205476334,
+      "tag": "0008_product_sales_goals",
+      "breakpoints": true
     }
   ]
 }

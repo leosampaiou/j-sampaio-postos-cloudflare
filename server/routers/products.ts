@@ -370,7 +370,7 @@ export const productsRouter = router({
       const monthEnd = lastDayOfMonth(monthStart);
       const monthlySales = ctx.db.select({
         employeeId: productSales.employeeId,
-        salesCents: sum(productSales.totalCents).mapWith(Number),
+        salesCents: sum(productSales.totalCents).mapWith(Number).as("salesCents"),
       }).from(productSales)
         .where(and(
           eq(productSales.unitId, ctx.user.unitId),

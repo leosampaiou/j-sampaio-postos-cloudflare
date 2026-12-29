@@ -2364,3 +2364,360 @@ body {
     animation-iteration-count: 1 !important;
   }
 }
+
+
+
+/* Sistema de espaçamento 8 px — somente dimensões, sem alterar cores ou textos. */
+:root {
+  --space-1: 8px;
+  --space-2: 16px;
+  --space-3: 24px;
+  --space-4: 32px;
+  --space-7: 56px;
+}
+.redesign-shell {
+  line-height: 24px;
+}
+.redesign-shell .sidebar {
+  padding-inline: 24px;
+}
+.redesign-shell .sidebar-brand {
+  margin-bottom: 16px;
+  padding-inline: 8px;
+}
+.redesign-shell .unit-pill {
+  margin-inline: 0;
+  margin-bottom: 24px;
+  padding: 8px;
+}
+.redesign-shell .nav-caption-secondary {
+  margin-top: 24px;
+}
+.redesign-shell .side-nav {
+  gap: 8px;
+}
+.redesign-shell .nav-group-toggle,
+.redesign-shell .nav-link {
+  min-height: 48px;
+  gap: 16px;
+  padding-inline: 16px;
+}
+.redesign-shell .nav-group-items {
+  gap: 8px;
+  margin: 8px 0 8px 16px;
+  padding-left: 8px;
+}
+.redesign-shell .nav-group-items > .nav-link {
+  min-height: 48px;
+  padding-inline: 8px;
+}
+.redesign-shell .topbar {
+  height: 72px;
+  padding-inline: 24px !important;
+}
+.redesign-shell .topbar-actions,
+.redesign-shell .breadcrumb {
+  gap: 16px;
+}
+.redesign-shell .topbar-date {
+  padding-left: 16px;
+}
+.redesign-shell .page-content {
+  width: 100%;
+  max-width: none;
+  box-sizing: border-box;
+  padding: 24px 24px 56px !important;
+}
+.redesign-shell .page-heading,
+.redesign-shell .product-page-header,
+.redesign-shell .stock-page-heading,
+.redesign-shell .management-dashboard > .page-heading,
+.redesign-shell .frontline-dashboard > .page-heading {
+  gap: 24px;
+  margin-bottom: 24px;
+  padding-bottom: 16px;
+}
+.redesign-shell .page-heading h1,
+.redesign-shell .product-page-header h1,
+.redesign-shell .stock-page-heading h1 {
+  line-height: 32px;
+}
+.redesign-shell .page-heading p,
+.redesign-shell .product-page-header p,
+.redesign-shell .stock-page-heading p {
+  line-height: 24px;
+}
+.redesign-shell .eyebrow,
+.redesign-shell small,
+.redesign-shell .optional-label {
+  line-height: 16px;
+}
+.redesign-shell h2,
+.redesign-shell h3,
+.redesign-shell .section-title,
+.redesign-shell .dashboard-metric-heading {
+  line-height: 24px;
+}
+.redesign-shell button,
+.redesign-shell input,
+.redesign-shell select,
+.redesign-shell textarea,
+.redesign-shell label {
+  line-height: 24px;
+}
+.redesign-shell input:not([type="checkbox"]):not([type="radio"]),
+.redesign-shell select,
+.redesign-shell .form-select,
+.redesign-shell .select-control {
+  height: 48px;
+  min-height: 48px;
+  padding-block: 8px;
+}
+.redesign-shell textarea {
+  min-height: 96px;
+  padding: 16px;
+}
+.redesign-shell .management-workspace,
+.redesign-shell .history-workspace,
+.redesign-shell .closure-workspace,
+.redesign-shell .discrepancies-workspace,
+.redesign-shell .stock-page,
+.redesign-shell .product-sales-workspace {
+  gap: 24px;
+}
+.redesign-shell .management-workspace > .page-heading,
+.redesign-shell .history-workspace > .page-heading,
+.redesign-shell .closure-workspace > .page-heading,
+.redesign-shell .discrepancies-workspace > .page-heading {
+  margin-bottom: 8px;
+  padding-bottom: 16px;
+}
+.redesign-shell .management-workspace .section-block,
+.redesign-shell .history-workspace .filter-strip,
+.redesign-shell .reports-workspace .filter-strip,
+.redesign-shell .settings-panel,
+.redesign-shell .user-create-panel,
+.redesign-shell .inline-create,
+.redesign-shell .report-summary,
+.redesign-shell .review-card,
+.redesign-shell .closure-main,
+.redesign-shell .closure-summary,
+.redesign-shell .sale-entry-panel,
+.redesign-shell .sale-order-panel,
+.redesign-shell .stock-entry-panel,
+.redesign-shell .stock-history-panel,
+.redesign-shell .product-catalog-panel {
+  padding-block: 24px;
+}
+.redesign-shell .filter-strip,
+.redesign-shell .form-grid,
+.redesign-shell .settings-form,
+.redesign-shell .product-form,
+.redesign-shell .stock-form-grid,
+.redesign-shell .discrepancy-form-grid,
+.redesign-shell .sale-workspace-grid {
+  gap: 16px;
+}
+.redesign-shell .field {
+  gap: 8px;
+}
+.redesign-shell .dashboard-metric-groups {
+  gap: 24px;
+  margin-bottom: 24px;
+}
+.redesign-shell .dashboard-metric-group {
+  gap: 8px;
+}
+.redesign-shell .dashboard-metric-heading {
+  min-height: 40px;
+  margin-bottom: 8px;
+  padding-bottom: 8px;
+}
+.redesign-shell .dashboard-metric-heading h2 {
+  line-height: 24px;
+}
+.redesign-shell .stats-grid {
+  gap: 8px 16px;
+}
+.redesign-shell .management-dashboard .stat-card,
+.redesign-shell .frontline-dashboard .stat-card {
+  height: 64px;
+  min-height: 64px;
+  box-sizing: border-box;
+  padding-block: 8px;
+  line-height: 24px;
+}
+.redesign-shell .management-dashboard .stat-copy span,
+.redesign-shell .frontline-dashboard .stat-copy span,
+.redesign-shell .management-dashboard .stat-copy strong,
+.redesign-shell .frontline-dashboard .stat-copy strong {
+  line-height: 24px;
+}
+.redesign-shell .management-dashboard .stat-copy small,
+.redesign-shell .frontline-dashboard .stat-copy small {
+  line-height: 16px;
+}
+.redesign-shell .balance-highlight {
+  gap: 8px 16px;
+  margin-block: 24px;
+  padding-bottom: 16px;
+}
+.redesign-shell .balance-highlight > strong {
+  line-height: 48px;
+}
+.redesign-shell .balance-status {
+  line-height: 24px;
+}
+.redesign-shell .tank-overview {
+  margin-block: 24px;
+  padding-block: 24px;
+}
+.redesign-shell .dashboard-grid {
+  gap: 24px;
+}
+.redesign-shell .chart-panel,
+.redesign-shell .shift-panel,
+.redesign-shell .fuel-panel,
+.redesign-shell .payment-panel {
+  padding-block: 24px;
+}
+.redesign-shell .chart-wrap,
+.redesign-shell .frontline-chart-wrap {
+  margin-block: 16px;
+}
+.redesign-shell .shift-list {
+  gap: 8px;
+}
+.redesign-shell .shift-row {
+  height: 56px;
+  min-height: 56px;
+  box-sizing: border-box;
+  padding-block: 8px;
+  line-height: 24px;
+}
+.redesign-shell .shift-main,
+.redesign-shell .shift-main strong,
+.redesign-shell .shift-main small {
+  line-height: 16px;
+}
+.redesign-shell .frontline-actions {
+  gap: 0 24px;
+  margin-bottom: 24px;
+}
+.redesign-shell .frontline-action-card {
+  min-height: 88px;
+  padding: 16px 8px;
+  line-height: 24px;
+}
+.redesign-shell .frontline-action-card + .frontline-action-card {
+  padding-left: 24px;
+}
+.redesign-shell .frontline-sales-panel,
+.redesign-shell .frontline-dashboard .section-block,
+.redesign-shell .frontline-catalog-panel {
+  margin-block: 24px;
+  padding-block: 24px;
+}
+.redesign-shell .frontline-goal-card,
+.redesign-shell .frontline-sales-chart,
+.redesign-shell .sales-goals-chart-panel {
+  margin-block: 16px;
+  padding-block: 16px;
+}
+.redesign-shell .frontline-catalog-list,
+.redesign-shell .sale-order-items,
+.redesign-shell .product-ranking-list,
+.redesign-shell .shift-list {
+  gap: 8px;
+}
+.redesign-shell .frontline-catalog-item,
+.redesign-shell .sale-order-item,
+.redesign-shell .product-ranking-list > * {
+  min-height: 64px;
+  box-sizing: border-box;
+  align-items: center;
+  padding-block: 16px;
+  line-height: 24px;
+}
+.redesign-shell .frontline-catalog-copy,
+.redesign-shell .frontline-catalog-stock,
+.redesign-shell .sale-order-product {
+  line-height: 24px;
+}
+.redesign-shell .data-table th,
+.redesign-shell .data-table td {
+  padding: 16px 8px;
+  line-height: 24px;
+}
+.redesign-shell .table-scroll,
+.redesign-shell .table-toolbar {
+  margin-block: 16px;
+}
+.redesign-shell .stock-area-nav {
+  gap: 8px;
+  margin-bottom: 24px;
+}
+.redesign-shell .stock-area-nav button {
+  min-height: 48px;
+  padding: 8px 16px;
+}
+.redesign-shell .stock-overview-grid,
+.redesign-shell .stock-operations-grid,
+.redesign-shell .tank-card-grid,
+.redesign-shell .stock-page-tank-grid,
+.redesign-shell .discrepancy-chart-grid,
+.redesign-shell .discrepancy-stats-grid {
+  gap: 16px 24px;
+}
+.redesign-shell .tank-card {
+  min-height: 56px;
+  box-sizing: border-box;
+  padding-block: 16px;
+}
+.redesign-shell .discrepancy-stats-grid > * {
+  min-height: 64px;
+  box-sizing: border-box;
+  padding-block: 16px;
+}
+.redesign-shell .product-management-tabs {
+  gap: 8px;
+  margin-bottom: 24px;
+}
+.redesign-shell .product-management-tabs button {
+  min-height: 48px;
+  padding: 8px 16px;
+}
+.redesign-shell .product-tab-content {
+  padding-top: 24px;
+}
+.redesign-shell .wizard-progress,
+.redesign-shell .wizard-actions,
+.redesign-shell .wizard-footer {
+  gap: 16px;
+  margin-block: 24px;
+}
+.redesign-shell .mobile-bottom-nav {
+  padding-inline: 24px;
+}
+.redesign-auth .auth-brand-panel,
+.redesign-auth .auth-form-panel {
+  padding-inline: 24px;
+}
+.redesign-auth .auth-form-wrap {
+  padding-block: 32px;
+}
+@media (max-width: 760px) {
+  .redesign-shell .page-content {
+    padding: 24px 24px 56px !important;
+  }
+  .redesign-shell .page-heading,
+  .redesign-shell .product-page-header,
+  .redesign-shell .stock-page-heading {
+    gap: 16px;
+    margin-bottom: 24px;
+    padding-bottom: 16px;
+  }
+  .redesign-shell .frontline-action-card + .frontline-action-card {
+    padding-left: 8px;
+  }
+}

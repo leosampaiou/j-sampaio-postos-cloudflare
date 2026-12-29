@@ -1180,46 +1180,7 @@ function Dashboard({ user }: { user: User }) {
           )}
         </div>
       )}
-      <section
-        className="balance-highlight"
-        aria-label="Saldo de caixa no período selecionado"
-      >
-        <span className="eyebrow">
-          SALDO DE CAIXA · {periodLabel.toLocaleUpperCase("pt-BR")}
-        </span>
-        <strong className={balanceValueClassName}>
-          {metricsUnavailable ? "—" : brl(balance)}
-        </strong>
-        <span
-          className={`balance-status ${balance > 0 ? "positive" : balance < 0 ? "negative" : "neutral"}`}
-        >
-          {balanceStatus}
-        </span>
-      </section>
       <div className="dashboard-metric-groups">
-        <section
-          className="dashboard-metric-group"
-          aria-labelledby="metrics-today-title"
-        >
-          <div className="dashboard-metric-heading">
-            <h2 id="metrics-today-title">Hoje</h2>
-            <span>{dateLabel(today)}</span>
-          </div>
-          <div className="stats-grid">
-            <StatCard
-              label="Faturamento hoje"
-              value={displayMoney(totals?.todaySalesCents)}
-              icon={Banknote}
-              tone="navy"
-            />
-            <StatCard
-              label="Litros vendidos hoje"
-              value={displayLiters(totals?.todayLiters)}
-              icon={Fuel}
-              tone="blue"
-            />
-          </div>
-        </section>
         <section
           className="dashboard-metric-group"
           aria-labelledby="metrics-period-title"
@@ -1243,7 +1204,46 @@ function Dashboard({ user }: { user: User }) {
             />
           </div>
         </section>
+        <section
+          className="dashboard-metric-group"
+          aria-labelledby="metrics-today-title"
+        >
+          <div className="dashboard-metric-heading">
+            <h2 id="metrics-today-title">Hoje</h2>
+            <span>{dateLabel(today)}</span>
+          </div>
+          <div className="stats-grid">
+            <StatCard
+              label="Faturamento hoje"
+              value={displayMoney(totals?.todaySalesCents)}
+              icon={Banknote}
+              tone="navy"
+            />
+            <StatCard
+              label="Litros vendidos hoje"
+              value={displayLiters(totals?.todayLiters)}
+              icon={Fuel}
+              tone="blue"
+            />
+          </div>
+        </section>
       </div>
+      <section
+        className="balance-highlight"
+        aria-label="Saldo de caixa no período selecionado"
+      >
+        <span className="eyebrow">
+          SALDO DE CAIXA · {periodLabel.toLocaleUpperCase("pt-BR")}
+        </span>
+        <strong className={balanceValueClassName}>
+          {metricsUnavailable ? "—" : brl(balance)}
+        </strong>
+        <span
+          className={`balance-status ${balance > 0 ? "positive" : balance < 0 ? "negative" : "neutral"}`}
+        >
+          {balanceStatus}
+        </span>
+      </section>
       <TankStockOverview />
       <div className="dashboard-grid">
         <section className="panel chart-panel">

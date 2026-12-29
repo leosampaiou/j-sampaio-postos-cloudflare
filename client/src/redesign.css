@@ -2525,12 +2525,14 @@ body {
   gap: 24px;
   margin-bottom: 24px;
 }
-.redesign-shell .dashboard-metric-group {
+.redesign-shell .management-dashboard .dashboard-metric-group {
+  display: flex;
+  flex-direction: column;
   gap: 8px;
 }
-.redesign-shell .dashboard-metric-heading {
+.redesign-shell .management-dashboard .dashboard-metric-heading {
   min-height: 40px;
-  margin-bottom: 8px;
+  margin-bottom: 0;
   padding-bottom: 8px;
 }
 .redesign-shell .dashboard-metric-heading h2 {
@@ -2541,10 +2543,29 @@ body {
 }
 .redesign-shell .management-dashboard .stat-card,
 .redesign-shell .frontline-dashboard .stat-card {
+  box-sizing: border-box;
+  line-height: 24px;
+}
+.redesign-shell .frontline-dashboard .stat-card {
   height: 64px;
   min-height: 64px;
-  box-sizing: border-box;
   padding-block: 8px;
+}
+.redesign-shell .management-dashboard .stat-card {
+  height: auto;
+  min-height: 88px;
+  padding-block: 16px;
+}
+.redesign-shell .management-dashboard .dashboard-metric-group:first-child .stat-card {
+  min-height: 104px;
+  padding-block: 24px;
+}
+.redesign-shell .management-dashboard .dashboard-metric-group:first-child .stat-copy strong {
+  font-size: clamp(1.5rem, 1.25rem + 0.9vw, 2rem);
+  line-height: 32px;
+}
+.redesign-shell .management-dashboard .dashboard-metric-group:nth-child(2) .stat-copy strong {
+  font-size: clamp(1.25rem, 1.1rem + 0.4vw, 1.5rem);
   line-height: 24px;
 }
 .redesign-shell .management-dashboard .stat-copy span,
@@ -2559,13 +2580,18 @@ body {
 }
 .redesign-shell .balance-highlight {
   gap: 8px 16px;
-  margin-block: 24px;
+  margin-block: 16px;
   padding-bottom: 16px;
 }
-.redesign-shell .balance-highlight > strong {
-  line-height: 48px;
+.redesign-shell .management-dashboard .balance-highlight > strong {
+  font-size: 1.25rem;
+  font-weight: 600;
+  letter-spacing: 0;
+  line-height: 24px;
 }
-.redesign-shell .balance-status {
+.redesign-shell .management-dashboard .balance-status {
+  font-size: 0.8rem;
+  font-weight: 500;
   line-height: 24px;
 }
 .redesign-shell .tank-overview {

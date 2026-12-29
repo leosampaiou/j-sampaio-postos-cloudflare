@@ -1,6 +1,5 @@
 import { useMemo, useState } from "react";
-import { Link } from "wouter";
-import { ArrowRight, Package } from "lucide-react";
+import { Package } from "lucide-react";
 import { trpc } from "@/lib/trpc";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
@@ -43,9 +42,6 @@ export default function ProductCatalogPage() {
             <h2>Consultar produtos</h2>
             <p>Pesquise pelo nome, marca, categoria ou código de barras.</p>
           </div>
-          <Link href="/registrar-venda" className="inline-link">
-            Nova venda <ArrowRight size={15} />
-          </Link>
         </div>
 
         <div className="field frontline-catalog-search">

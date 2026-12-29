@@ -1948,3 +1948,419 @@ body {
     min-width: 320px;
   }
 }
+
+
+/* Redesign editorial 2026: prioridade à informação, superfícies planas e listas. */
+:root {
+  --brand-paper: #f7f8fa;
+  --brand-border: #e3e7ed;
+  --brand-copy: #1d2938;
+  --brand-muted: #667487;
+  --brand-ink: #172f52;
+  --brand-deep: #122744;
+  --brand-gold: #edbd32;
+  --brand-success: #21724f;
+  --brand-danger: #b43e43;
+}
+
+.redesign-shell.app-shell {
+  background: var(--brand-paper) !important;
+  background-image: none !important;
+}
+.redesign-shell .sidebar {
+  background: var(--brand-ink) !important;
+  background-image: none !important;
+  box-shadow: none;
+}
+.redesign-shell .topbar {
+  background: #fff;
+  box-shadow: none;
+  backdrop-filter: none;
+}
+.redesign-shell .page-content {
+  width: min(100%, 1480px);
+  padding: clamp(22px, 3.2vw, 42px) clamp(18px, 3.6vw, 54px) 56px;
+}
+.redesign-shell .page-heading,
+.redesign-shell .product-page-header,
+.redesign-shell .stock-page-heading,
+.redesign-shell .management-dashboard > .page-heading,
+.redesign-shell .frontline-dashboard > .page-heading {
+  align-items: flex-end;
+  min-height: 0;
+  margin: 0 0 20px;
+  padding: 0 0 17px;
+  color: var(--brand-copy);
+  background: transparent !important;
+  background-image: none !important;
+  border: 0;
+  border-bottom: 1px solid var(--brand-border);
+  border-radius: 0;
+  box-shadow: none;
+  overflow: visible;
+}
+.redesign-shell .page-heading .eyebrow,
+.redesign-shell .page-heading h1,
+.redesign-shell .product-page-header h1,
+.redesign-shell .stock-page-heading h1 {
+  color: var(--brand-ink);
+}
+.redesign-shell .page-heading p,
+.redesign-shell .product-page-header p,
+.redesign-shell .stock-page-heading p {
+  max-width: 70ch;
+  color: var(--brand-muted);
+  font-size: .94rem;
+  line-height: 1.55;
+}
+.redesign-shell svg.lucide,
+.redesign-auth svg.lucide { stroke-width: 1.65; }
+.redesign-shell :focus-visible,
+.redesign-auth :focus-visible { outline-offset: 3px; }
+
+/* Destaque financeiro no dashboard administrativo, fora de qualquer cartão. */
+.management-dashboard .balance-highlight {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: 8px 18px;
+  margin: 4px 0 24px;
+  padding: 0 0 21px;
+  border-bottom: 1px solid var(--brand-border);
+}
+.management-dashboard .balance-highlight .eyebrow {
+  flex-basis: 100%;
+  color: var(--brand-muted);
+  font-size: .72rem;
+  font-weight: 700;
+  letter-spacing: .12em;
+}
+.management-dashboard .balance-highlight > strong {
+  color: var(--brand-ink);
+  font-size: clamp(2.5rem, 2rem + 2vw, 4rem);
+  font-weight: 760;
+  font-variant-numeric: tabular-nums;
+  letter-spacing: -.06em;
+  line-height: 1.02;
+}
+.management-dashboard .balance-highlight > strong.text-success,
+.management-dashboard .balance-status.positive { color: var(--brand-success); }
+.management-dashboard .balance-highlight > strong.text-danger,
+.management-dashboard .balance-status.negative { color: var(--brand-danger); }
+.management-dashboard .balance-status { font-size: .88rem; font-weight: 680; }
+.management-dashboard .balance-status.neutral { color: var(--brand-muted); }
+.management-dashboard .quick-actions { display: none; }
+.management-dashboard .dashboard-metric-groups {
+  display: flex;
+  flex-direction: column;
+  gap: 19px;
+  margin: 0 0 24px;
+}
+.management-dashboard .dashboard-metric-group {
+  padding: 0;
+  background: transparent;
+  border: 0;
+  border-radius: 0;
+  box-shadow: none;
+}
+.management-dashboard .dashboard-metric-heading {
+  margin: 0 0 2px;
+  padding-bottom: 8px;
+  border-bottom: 1px solid var(--brand-border);
+}
+.management-dashboard .dashboard-metric-heading h2 {
+  color: var(--brand-ink);
+  font-size: .9rem;
+}
+.management-dashboard .stats-grid { gap: 0; }
+.management-dashboard .stat-card,
+.frontline-dashboard .stat-card {
+  min-height: 64px;
+  padding: 10px 0;
+  background: transparent !important;
+  border: 0;
+  border-bottom: 1px solid var(--brand-border);
+  border-radius: 0;
+  box-shadow: none !important;
+}
+.management-dashboard .stat-card:hover,
+.frontline-dashboard .stat-card:hover { transform: none; box-shadow: none; }
+.management-dashboard .stat-icon,
+.frontline-dashboard .stat-icon {
+  color: #68788c !important;
+  background: transparent !important;
+  border-radius: 0;
+}
+.management-dashboard .stat-copy strong,
+.frontline-dashboard .stat-copy strong {
+  color: var(--brand-ink);
+  font-variant-numeric: tabular-nums;
+}
+.management-dashboard .tank-overview {
+  margin-bottom: 26px;
+  border: 0;
+  border-top: 1px solid var(--brand-border);
+  border-bottom: 1px solid var(--brand-border);
+  border-radius: 0;
+  box-shadow: none;
+}
+.management-dashboard .dashboard-grid { gap: 0 30px; }
+.management-dashboard .chart-panel,
+.management-dashboard .shift-panel,
+.management-dashboard .fuel-panel,
+.management-dashboard .payment-panel {
+  padding: 18px 0;
+  background: transparent;
+  border: 0;
+  border-top: 1px solid var(--brand-border);
+  border-radius: 0;
+  box-shadow: none;
+}
+
+/* Ações do frentista continuam destacadas; o restante vira leitura em lista. */
+.frontline-dashboard > .page-heading .eyebrow,
+.frontline-dashboard > .page-heading p { color: var(--brand-muted); }
+.frontline-dashboard .frontline-actions {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 0 22px;
+  margin: 0 0 25px;
+  border-top: 1px solid var(--brand-border);
+  border-bottom: 1px solid var(--brand-border);
+}
+.frontline-dashboard .frontline-action-card {
+  min-height: 86px;
+  padding: 14px 4px;
+  color: var(--brand-ink);
+  background: transparent !important;
+  border: 0;
+  border-radius: 0;
+  box-shadow: none;
+}
+.frontline-dashboard .frontline-action-card + .frontline-action-card {
+  padding-left: 18px;
+  border-left: 1px solid var(--brand-border);
+}
+.frontline-dashboard .frontline-action-closure,
+.frontline-dashboard .frontline-action-sale {
+  color: var(--brand-ink);
+  background: transparent !important;
+}
+.frontline-dashboard .frontline-action-icon {
+  width: 38px;
+  height: 38px;
+  color: var(--brand-ink);
+  background: transparent;
+  border-radius: 0;
+}
+.frontline-dashboard .frontline-sales-panel,
+.frontline-dashboard .section-block,
+.frontline-catalog-page .frontline-catalog-panel {
+  margin-top: 20px;
+  padding: 16px 0;
+  background: transparent;
+  border: 0;
+  border-top: 1px solid var(--brand-border);
+  border-bottom: 1px solid var(--brand-border);
+  border-radius: 0;
+  box-shadow: none;
+}
+.frontline-dashboard .frontline-goal-card,
+.redesign-shell .frontline-goal-card {
+  padding: 15px 0;
+  background: transparent !important;
+  border: 0;
+  border-top: 1px solid var(--brand-border);
+  border-bottom: 1px solid var(--brand-border);
+  border-radius: 0;
+  box-shadow: none;
+}
+.frontline-dashboard .frontline-sales-chart,
+.sales-goals-chart-panel {
+  padding: 16px 0 12px;
+  background: transparent;
+  border: 0;
+  border-top: 1px solid var(--brand-border);
+  border-radius: 0;
+}
+
+/* Cabeçalhos, painéis e tabelas consistentes nas demais telas. */
+.redesign-shell .management-workspace,
+.redesign-shell .history-workspace,
+.redesign-shell .closure-workspace,
+.redesign-shell .discrepancies-workspace,
+.redesign-shell .stock-page,
+.redesign-shell .product-sales-workspace { color: var(--brand-copy); }
+.redesign-shell .management-workspace { gap: 16px; }
+.redesign-shell .management-workspace > .page-heading,
+.redesign-shell .history-workspace > .page-heading,
+.redesign-shell .closure-workspace > .page-heading,
+.redesign-shell .discrepancies-workspace > .page-heading {
+  margin-bottom: 4px;
+  padding-bottom: 17px;
+}
+.redesign-shell .panel,
+.redesign-shell .table-panel,
+.redesign-shell .report-summary,
+.redesign-shell .settings-panel,
+.redesign-shell .user-create-panel,
+.redesign-shell .inline-create,
+.redesign-shell .review-card {
+  background: transparent;
+  border: 0;
+  border-radius: 0;
+  box-shadow: none;
+}
+.redesign-shell .section-block,
+.redesign-shell .filter-strip,
+.redesign-shell .report-summary,
+.redesign-shell .settings-panel,
+.redesign-shell .user-create-panel,
+.redesign-shell .inline-create,
+.redesign-shell .review-card {
+  padding: 14px 0;
+  border-top: 1px solid var(--brand-border);
+  border-bottom: 1px solid var(--brand-border);
+}
+.redesign-shell .filter-strip { margin-bottom: 17px; border-radius: 0; }
+.redesign-shell .table-panel { padding: 0; }
+.redesign-shell .data-table thead th {
+  color: #4c5a6c;
+  background: #f0f2f5;
+  border-bottom: 1px solid #dce2e9;
+}
+.redesign-shell .data-table tbody tr { border-bottom: 1px solid var(--brand-border); }
+.redesign-shell .data-table tbody tr:hover { background: #f1f4f8; }
+.redesign-shell .form-section-heading { border-bottom: 1px solid var(--brand-border); }
+.redesign-shell .closure-main,
+.redesign-shell .closure-summary,
+.redesign-shell .closure-layout .panel {
+  padding: 16px 0;
+  background: transparent;
+  border: 0;
+  border-top: 1px solid var(--brand-border);
+  border-radius: 0;
+  box-shadow: none;
+}
+.redesign-shell input:not([type="checkbox"]):not([type="radio"]),
+.redesign-shell select,
+.redesign-shell textarea,
+.redesign-shell .form-select,
+.redesign-shell .select-control {
+  min-height: 42px;
+  border-color: #d6dde6;
+  border-radius: 7px;
+  box-shadow: none;
+}
+.redesign-shell .primary-button,
+.redesign-shell .quick-primary,
+.redesign-shell .sale-confirm-button {
+  color: #fff;
+  background: var(--brand-ink) !important;
+  border-color: var(--brand-ink) !important;
+  border-radius: 7px;
+  box-shadow: none;
+}
+.redesign-shell .sale-topbar,
+.redesign-shell .sale-entry-panel,
+.redesign-shell .sale-order-panel,
+.redesign-shell .product-chart-panel,
+.redesign-shell .stock-entry-panel,
+.redesign-shell .stock-history-panel,
+.redesign-shell .sales-goals-workspace > .panel,
+.redesign-shell .product-catalog-panel {
+  padding: 15px 0;
+  background: transparent;
+  border: 0;
+  border-top: 1px solid var(--brand-border);
+  border-radius: 0;
+  box-shadow: none;
+}
+.redesign-shell .product-management-tabs { gap: 0; border-bottom: 1px solid var(--brand-border); }
+.redesign-shell .product-management-tabs button { border-radius: 0; box-shadow: none; }
+.redesign-shell .product-tab-content { padding-top: 17px; }
+.redesign-shell .product-form,
+.redesign-shell .stock-entry-form,
+.redesign-shell .payroll-create-form {
+  padding: 17px 0;
+  background: transparent;
+  border: 0;
+  border-top: 1px solid var(--brand-border);
+  border-bottom: 1px solid var(--brand-border);
+  border-radius: 0;
+  box-shadow: none;
+}
+.redesign-shell .stock-area-nav,
+.redesign-shell .stock-page-tank-grid,
+.redesign-shell .tank-card-grid { gap: 0 20px; }
+.redesign-shell .stock-area-nav { border-bottom: 1px solid var(--brand-border); }
+.redesign-shell .stock-area-nav button { border-radius: 0; box-shadow: none; }
+.redesign-shell .stock-overview-panel,
+.redesign-shell .stock-summary-card,
+.redesign-shell .tank-card,
+.redesign-shell .stock-section,
+.redesign-shell .discrepancy-notice,
+.redesign-shell .discrepancy-chart-grid > *,
+.redesign-shell .discrepancy-stats-grid > * {
+  background: transparent;
+  border: 0;
+  border-top: 1px solid var(--brand-border);
+  border-radius: 0;
+  box-shadow: none;
+}
+.redesign-shell .tank-card { padding: 15px 0; }
+.redesign-shell .discrepancy-stats-grid > * { padding: 12px 0; border-bottom: 1px solid var(--brand-border); }
+.redesign-shell .sale-success-screen,
+.redesign-shell .sale-success-replayed {
+  background: #f5f7f9 !important;
+  background-image: none !important;
+  border: 0;
+  border-top: 1px solid var(--brand-border);
+  border-bottom: 1px solid var(--brand-border);
+  border-radius: 0;
+  box-shadow: none;
+}
+.redesign-shell .sale-success-mark { box-shadow: none; }
+
+/* Autenticação e dispositivos estreitos. */
+.redesign-auth .auth-brand-panel {
+  background: var(--brand-ink) !important;
+  background-image: none !important;
+  box-shadow: none;
+}
+.redesign-auth .auth-submit { border-radius: 7px; box-shadow: none; }
+@media (max-width: 760px) {
+  .redesign-shell .page-content { padding: 20px 17px 38px; }
+  .redesign-shell .page-heading,
+  .redesign-shell .product-page-header,
+  .redesign-shell .stock-page-heading {
+    align-items: flex-start;
+    flex-direction: column;
+    gap: 9px;
+    margin-bottom: 17px;
+    padding-bottom: 14px;
+  }
+  .management-dashboard .balance-highlight { gap: 6px 12px; margin-bottom: 18px; }
+  .management-dashboard .balance-highlight > strong { font-size: clamp(2.3rem, 12vw, 3.1rem); }
+  .management-dashboard .dashboard-grid { grid-template-columns: minmax(0, 1fr); }
+  .frontline-dashboard .frontline-actions { grid-template-columns: minmax(0, 1fr); }
+  .frontline-dashboard .frontline-action-card + .frontline-action-card {
+    padding-left: 4px;
+    border-left: 0;
+    border-top: 1px solid var(--brand-border);
+  }
+  .redesign-shell .sale-workspace-grid { grid-template-columns: minmax(0, 1fr); }
+  .redesign-shell .settings-form,
+  .redesign-shell .product-form,
+  .redesign-shell .stock-form-grid,
+  .redesign-shell .discrepancy-form-grid { grid-template-columns: minmax(0, 1fr); }
+}
+@media (prefers-reduced-motion: reduce) {
+  .redesign-shell *,
+  .redesign-auth * {
+    scroll-behavior: auto !important;
+    transition-duration: .01ms !important;
+    animation-duration: .01ms !important;
+    animation-iteration-count: 1 !important;
+  }
+}

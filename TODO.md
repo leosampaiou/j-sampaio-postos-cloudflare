@@ -52,20 +52,9 @@ A interface deverá transmitir confiança, organização, precisão e profission
 
 Estilo visual
 
-Inspirar-se em softwares modernos de gestão empresarial e sistemas financeiros.
+Aplicar o pedido mais recente de 29/12/2026 como referência visual prioritária em todas as telas: destacar no topo e sem cartão a informação ou tarefa principal; organizar o restante em seções, listas e linhas simples em ordem de importância; remover saudações, emojis e degradês roxos; evitar degradês decorativos e cartões redundantes; remover atalhos duplicados quando a mesma ação já estiver claramente disponível na tela; usar ícones de traço fino de uma só família visual. Preservar a identidade do posto, a tipografia legível, a responsividade desktop/mobile, a navegação e todos os dados e fluxos.
 
-Utilizar:
-
-- Dashboard com cards informativos.
-- Gráficos modernos.
-- Tabelas organizadas.
-- Ícones intuitivos.
-- Tipografia legível.
-- Bordas discretas.
-- Espaçamento adequado.
-- Animações sutis.
-- Menu lateral em computadores.
-- Navegação adaptada para dispositivos móveis.
+Manter gráficos existentes quando agregarem informação, tabelas organizadas, divisores discretos, espaçamento adequado e animações sutis.
 
 Evitar aparência de planilha ou formulário antigo.
 
@@ -98,7 +87,7 @@ Deverá apresentar uma visão geral da operação do posto.
 
 4.1 Indicadores principais
 
-Criar cards com os seguintes indicadores:
+Apresentar os seguintes indicadores com hierarquia visual clara, sem envolver o indicador principal em cartão decorativo:
 
 - Faturamento do dia.
 - Faturamento do mês.
@@ -117,8 +106,8 @@ Todos os indicadores deverão ser calculados automaticamente com base nos regist
 
 ### Complemento de indicadores do dashboard — solicitação de 21/11/2026
 
-- Remover completamente do dashboard principal os cards “Recebido hoje”, “Fechamentos realizados” e “Fechamentos pendentes”; essas informações podem continuar nas respectivas páginas e relatórios.
-- Substituir os indicadores separados de sobras e faltas por um único card “Saldo de caixa”, calculado como total de sobras menos total de faltas no período selecionado. Exibir o valor líquido em reais e indicar saldo positivo, negativo ou zerado em verde, vermelho ou cor neutra, respectivamente.
+- Remover completamente do dashboard principal os indicadores “Recebido hoje”, “Fechamentos realizados” e “Fechamentos pendentes”; essas informações podem continuar nas respectivas páginas e relatórios.
+- Substituir os indicadores separados de sobras e faltas por um único indicador “Saldo de caixa”, calculado como total de sobras menos total de faltas no período selecionado. Exibir o valor líquido em reais e indicar saldo positivo, negativo ou zerado em verde, vermelho ou cor neutra, respectivamente.
 - Não apagar os registros individuais de sobras e faltas; eles continuam disponíveis no módulo de divergências e nos relatórios.
 - Preservar os demais indicadores financeiros e operacionais não mencionados nesta solicitação.
 - A seção de estoque dos tanques deve permanecer no dashboard principal, imediatamente abaixo dos indicadores financeiros, sem inventar valores.

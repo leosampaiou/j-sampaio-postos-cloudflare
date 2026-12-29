@@ -998,8 +998,8 @@ function Dashboard({ user }: { user: User }) {
       <div className="dashboard-workspace frontline-dashboard">
         <PageHeading
           eyebrow="ÁREA OPERACIONAL"
-          title={`Olá, ${user.fullName.split(" ")[0]}`}
-          description="O que você precisa fazer agora?"
+          title="Área do frentista"
+          description="Fechamentos, vendas e acompanhamento do mês."
         />
         <section className="frontline-actions" aria-label="Ações principais">
           <Link
@@ -1066,7 +1066,6 @@ function Dashboard({ user }: { user: User }) {
       }),
     })) ?? [];
   const balance = totals?.netCashBalanceCents ?? 0;
-  const balanceTone = balance > 0 ? "green" : balance < 0 ? "red" : "navy";
   const balanceStatus = analytics.isError
     ? "Falha ao carregar"
     : analytics.isLoading
@@ -1181,17 +1180,22 @@ function Dashboard({ user }: { user: User }) {
           )}
         </div>
       )}
-      <div className="quick-actions">
-        <Link href="/fechamento/novo" className="quick-primary">
-          <Plus size={17} /> Novo fechamento <ArrowRight size={16} />
-        </Link>
-        <Link href="/historico" className="quick-secondary">
-          <History size={16} /> Consultar histórico
-        </Link>
-        <Link href="/relatorios" className="quick-secondary">
-          <FileBarChart2 size={16} /> Relatórios
-        </Link>
-      </div>
+      <section
+        className="balance-highlight"
+        aria-label="Saldo de caixa no período selecionado"
+      >
+        <span className="eyebrow">
+          SALDO DE CAIXA · {periodLabel.toLocaleUpperCase("pt-BR")}
+        </span>
+        <strong className={balanceValueClassName}>
+          {metricsUnavailable ? "—" : brl(balance)}
+        </strong>
+        <span
+          className={`balance-status ${balance > 0 ? "positive" : balance < 0 ? "negative" : "neutral"}`}
+        >
+          {balanceStatus}
+        </span>
+      </section>
       <div className="dashboard-metric-groups">
         <section
           className="dashboard-metric-group"
@@ -1236,14 +1240,6 @@ function Dashboard({ user }: { user: User }) {
               value={displayLiters(totals?.monthLiters)}
               icon={Fuel}
               tone="blue"
-            />
-            <StatCard
-              label="Saldo de caixa"
-              value={metricsUnavailable ? "—" : brl(balance)}
-              sub={balanceStatus}
-              icon={Wallet}
-              tone={balanceTone}
-              valueClassName={balanceValueClassName}
             />
           </div>
         </section>
@@ -3187,11 +3183,6 @@ function HistoryPage({ user }: { user: User }) {
         eyebrow="REGISTROS OPERACIONAIS"
         title="Histórico de fechamentos"
         description="Consulte turnos, diferenças e responsáveis registrados."
-        action={
-          <Link href="/fechamento/novo" className="quick-primary">
-            <Plus size={16} /> Novo fechamento
-          </Link>
-        }
       />
       <div className="filter-strip">
         <div className="field">

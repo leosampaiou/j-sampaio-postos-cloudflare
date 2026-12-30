@@ -1,5 +1,9 @@
 import { and, eq } from "drizzle-orm";
-import { discrepancyCases, stockMovements } from "../drizzle/schema.pg";
+import {
+  discrepancyCases,
+  salaryReceipts,
+  stockMovements,
+} from "../drizzle/schema.pg";
 import type { PostgresDatabase } from "../server/db.pg";
 import {
   authenticateRequest,
@@ -29,7 +33,7 @@ export interface R2BucketLike {
 }
 
 const KEY_PATTERN =
-  /^(fuel-receipts|fuel-discrepancy-evidence)\/(\d+)\/(\d+)\/[0-9a-f-]{36}\.(pdf|png|jpg)$/;
+  /^(fuel-receipts|fuel-discrepancy-evidence|salary-receipts)\/(\d+)\/(\d+)\/[0-9a-f-]{36}\.(pdf|png|jpg)$/;
 
 const CONTENT_TYPE_BY_EXTENSION: Record<string, string> = {
   pdf: "application/pdf",
@@ -81,12 +85,12 @@ function matchesSignature(extension: string, bytes: Uint8Array): boolean {
   );
 }
 
-async function getAttachedFileKey(
+async function getAttachedFileKeys(
   db: PostgresDatabase,
   folder: string,
   unitId: number,
   ownerId: number
-): Promise<string | null | undefined> {
+): Promise<string[] | undefined> {
   if (folder === "fuel-receipts") {
     const [row] = await db
       .select({ id: stockMovements.id, fileKey: stockMovements.documentKey })
@@ -99,7 +103,25 @@ async function getAttachedFileKey(
         )
       )
       .limit(1);
-    return row ? row.fileKey : undefined;
+    return row ? (row.fileKey ? [row.fileKey] : []) : undefined;
+  }
+  if (folder === "salary-receipts") {
+    const [row] = await db
+      .select({
+        id: salaryReceipts.id,
+        generatedFileKey: salaryReceipts.generatedFileKey,
+        signedFileKey: salaryReceipts.signedFileKey,
+      })
+      .from(salaryReceipts)
+      .where(
+        and(eq(salaryReceipts.id, ownerId), eq(salaryReceipts.unitId, unitId))
+      )
+      .limit(1);
+    return row
+      ? [row.generatedFileKey, row.signedFileKey].filter((key): key is string =>
+          Boolean(key)
+        )
+      : undefined;
   }
   const [row] = await db
     .select({ id: discrepancyCases.id, fileKey: discrepancyCases.evidenceKey })
@@ -108,7 +130,7 @@ async function getAttachedFileKey(
       and(eq(discrepancyCases.id, ownerId), eq(discrepancyCases.unitId, unitId))
     )
     .limit(1);
-  return row ? row.fileKey : undefined;
+  return row ? (row.fileKey ? [row.fileKey] : []) : undefined;
 }
 
 /**
@@ -149,25 +171,33 @@ export async function handleFileRequest(
   const match = KEY_PATTERN.exec(key);
   if (!match) return json({ error: "Arquivo inválido." }, 400);
   const [, folder, unitText, ownerText, extension] = match;
+  if (folder === "salary-receipts" && extension !== "pdf")
+    return json(
+      { error: "Recibos salariais aceitam apenas arquivos PDF." },
+      400
+    );
   if (Number(unitText) !== user.unitId)
     return json({ error: "Arquivo não encontrado." }, 404);
 
   if (request.method === "GET") {
-    const attachedKey = await getAttachedFileKey(
+    const attachedKeys = await getAttachedFileKeys(
       db,
       folder,
       user.unitId,
       Number(ownerText)
     );
-    if (attachedKey === undefined)
+    if (attachedKeys === undefined)
       return json({ error: "Registro vinculado não encontrado." }, 404);
-    if (attachedKey !== key)
+    if (!attachedKeys.includes(key))
       return json({ error: "Arquivo não encontrado." }, 404);
     let object: R2ObjectBodyLike | null;
     try {
       object = await bucket.get(key);
     } catch {
-      return json({ error: "O armazenamento de arquivos está indisponível." }, 503);
+      return json(
+        { error: "O armazenamento de arquivos está indisponível." },
+        503
+      );
     }
     if (!object) return json({ error: "Arquivo não encontrado." }, 404);
     return new Response(object.body, {
@@ -208,7 +238,7 @@ export async function handleFileRequest(
     return json({ error: "O arquivo deve ter até 10 MB." }, 413);
 
   if (
-    (await getAttachedFileKey(db, folder, user.unitId, Number(ownerText))) ===
+    (await getAttachedFileKeys(db, folder, user.unitId, Number(ownerText))) ===
     undefined
   )
     return json({ error: "Registro vinculado não encontrado." }, 404);
@@ -216,7 +246,10 @@ export async function handleFileRequest(
     if (await bucket.head(key))
       return json({ error: "Este arquivo já foi enviado." }, 409);
   } catch {
-    return json({ error: "O armazenamento de arquivos está indisponível." }, 503);
+    return json(
+      { error: "O armazenamento de arquivos está indisponível." },
+      503
+    );
   }
 
   if (!request.body) return json({ error: "Arquivo vazio." }, 400);
@@ -230,8 +263,7 @@ export async function handleFileRequest(
     new TransformStream<Uint8Array, Uint8Array>({
       transform(chunk, controller) {
         totalBytes += chunk.byteLength;
-        if (totalBytes > MAX_FILE_BYTES)
-          throw new Error("FILE_TOO_LARGE");
+        if (totalBytes > MAX_FILE_BYTES) throw new Error("FILE_TOO_LARGE");
         if (!signatureChecked) {
           prefix.push(chunk);
           prefixBytes += chunk.byteLength;
@@ -277,14 +309,16 @@ export async function handleFileRequest(
         unitId: String(user.unitId),
       },
     });
-    if (!stored)
-      return json({ error: "Este arquivo já foi enviado." }, 409);
+    if (!stored) return json({ error: "Este arquivo já foi enviado." }, 409);
   } catch (error) {
     const message = error instanceof Error ? error.message : "";
     if (message.includes("FILE_TOO_LARGE"))
       return json({ error: "O arquivo deve ter até 10 MB." }, 413);
     if (message.includes("FILE_SIGNATURE_INVALID"))
-      return json({ error: "O conteúdo não corresponde ao tipo informado." }, 415);
+      return json(
+        { error: "O conteúdo não corresponde ao tipo informado." },
+        415
+      );
     if (message.includes("FILE_EMPTY"))
       return json({ error: "Arquivo vazio." }, 400);
     return json(

@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useRef, useState } from "react";
+import { useEffect, useMemo, useRef, useState, type FormEvent } from "react";
 import { Link, useLocation } from "wouter";
 import { trpc } from "@/lib/trpc";
 import {
@@ -7,6 +7,7 @@ import {
   shiftCalendarDate,
 } from "@shared/businessDate";
 import { parseCurrencyCents } from "@shared/currency";
+import { formatCpf, normalizeCpf } from "@shared/cpf";
 import { buildSalesGoalTrend } from "@shared/productSales";
 import { calculateClosureDifferenceCents } from "@shared/closureFinancials";
 import { parseReadingMilli } from "@shared/closureReadings";
@@ -25,6 +26,7 @@ import {
 } from "@/components/ui/alert-dialog";
 import { toast } from "sonner";
 import { shareClosurePdf } from "@/lib/closurePdf";
+import { createSalaryReceiptPdf } from "@/lib/salaryReceiptPdf";
 import {
   openClosurePrintWindow,
   type ClosurePrintInput,
@@ -83,6 +85,7 @@ import {
   Menu,
   MoreHorizontal,
   Package,
+  Pencil,
   Plus,
   Printer,
   Search,
@@ -4386,59 +4389,373 @@ function ReportsPage() {
 }
 
 function EmployeesPage() {
-  const query = trpc.employees.list.useQuery();
-  const [name, setName] = useState("");
+  const query = trpc.employees.manageList.useQuery();
+  const [editingId, setEditingId] = useState<number | null>(null);
+  const [employeeForm, setEmployeeForm] = useState({
+    fullName: "",
+    cpf: "",
+    address: "",
+  });
+  const [receiptEmployeeId, setReceiptEmployeeId] = useState("");
+  const [receiptAmount, setReceiptAmount] = useState("");
+  const [paymentDate, setPaymentDate] = useState(dateToday());
+  const [historyEmployeeId, setHistoryEmployeeId] = useState<number | null>(
+    null
+  );
+  const [isIssuing, setIsIssuing] = useState(false);
+  const [uploadingSignedId, setUploadingSignedId] = useState<number | null>(
+    null
+  );
+  const receiptHistory = trpc.salaryReceipts.list.useQuery(
+    { employeeId: historyEmployeeId ?? 0 },
+    { enabled: historyEmployeeId !== null }
+  );
+  const clearEmployeeForm = () => {
+    setEditingId(null);
+    setEmployeeForm({ fullName: "", cpf: "", address: "" });
+  };
   const create = trpc.employees.create.useMutation({
     onSuccess: () => {
-      setName("");
+      clearEmployeeForm();
       query.refetch();
       toast.success("Funcionário cadastrado.");
     },
     onError: error => toast.error(error.message),
   });
+  const updateProfile = trpc.employees.updateProfile.useMutation({
+    onSuccess: () => {
+      clearEmployeeForm();
+      query.refetch();
+      toast.success("Cadastro atualizado.");
+    },
+    onError: error => toast.error(error.message),
+  });
   const toggle = trpc.employees.setActive.useMutation({
     onSuccess: () => query.refetch(),
+    onError: error => toast.error(error.message),
   });
+  const createReceipt = trpc.salaryReceipts.create.useMutation();
+  const uploadTarget = trpc.salaryReceipts.uploadTarget.useMutation();
+  const attachFile = trpc.salaryReceipts.attachFile.useMutation();
+  const employees = query.data ?? [];
+  const selectedEmployee = employees.find(
+    employee => employee.id === Number(receiptEmployeeId)
+  );
+  const historyEmployee = employees.find(
+    employee => employee.id === historyEmployeeId
+  );
+
+  const uploadReceiptPdf = async (
+    receiptId: number,
+    kind: "generated" | "signed",
+    file: File
+  ) => {
+    const target = await uploadTarget.mutateAsync({
+      receiptId,
+      kind,
+      fileName: file.name,
+      contentType: "application/pdf",
+      sizeBytes: file.size,
+    });
+    const csrf = sessionStorage.getItem("jsampaio-csrf");
+    if (!csrf)
+      throw new Error(
+        "Atualize a página para renovar a validação de segurança."
+      );
+    const response = await fetch(target.uploadUrl, {
+      method: "PUT",
+      headers: {
+        "Content-Type": "application/pdf",
+        "x-csrf-token": csrf,
+      },
+      body: file,
+    });
+    if (!response.ok) {
+      const body = (await response.json().catch(() => null)) as {
+        error?: string;
+      } | null;
+      throw new Error(body?.error ?? "Não foi possível enviar o PDF.");
+    }
+    await attachFile.mutateAsync({ receiptId, kind, key: target.key });
+  };
+
+  const issueReceipt = async (event: FormEvent<HTMLFormElement>) => {
+    event.preventDefault();
+    const amountCents = parseCurrencyCents(receiptAmount);
+    if (!selectedEmployee) {
+      toast.error("Selecione um funcionário.");
+      return;
+    }
+    if (!amountCents || amountCents <= 0) {
+      toast.error("Informe um valor salarial maior que zero.");
+      return;
+    }
+    if (!selectedEmployee.cpf || !selectedEmployee.address) {
+      toast.error("Complete o CPF e o endereço do funcionário no cadastro.");
+      return;
+    }
+    setIsIssuing(true);
+    try {
+      const receipt = await createReceipt.mutateAsync({
+        employeeId: selectedEmployee.id,
+        amountCents,
+        paymentDate,
+      });
+      const { doc, filename } = createSalaryReceiptPdf({
+        id: receipt.id,
+        paymentDate: receipt.paymentDate,
+        amountCents: receipt.amountCents,
+        employeeName: receipt.employeeNameSnapshot,
+        employeeCpf: receipt.employeeCpfSnapshot,
+        employeeAddress: receipt.employeeAddressSnapshot,
+        employer: receipt.employer,
+      });
+      const file = new File([doc.output("blob")], filename, {
+        type: "application/pdf",
+      });
+      await uploadReceiptPdf(receipt.id, "generated", file);
+      doc.save(filename);
+      setReceiptAmount("");
+      setHistoryEmployeeId(selectedEmployee.id);
+      if (historyEmployeeId === selectedEmployee.id)
+        await receiptHistory.refetch();
+      toast.success(
+        "Recibo gerado, armazenado e baixado. Envie o PDF ao funcionário para assinatura."
+      );
+    } catch (error) {
+      toast.error(
+        error instanceof Error
+          ? error.message
+          : "Não foi possível gerar o recibo."
+      );
+    } finally {
+      setIsIssuing(false);
+    }
+  };
+
+  const uploadSignedReceipt = async (receiptId: number, file: File) => {
+    if (
+      file.type !== "application/pdf" ||
+      !file.name.toLowerCase().endsWith(".pdf")
+    ) {
+      toast.error("Selecione um arquivo PDF assinado.");
+      return;
+    }
+    setUploadingSignedId(receiptId);
+    try {
+      await uploadReceiptPdf(receiptId, "signed", file);
+      if (historyEmployeeId !== null) await receiptHistory.refetch();
+      toast.success("PDF assinado armazenado no histórico do funcionário.");
+    } catch (error) {
+      toast.error(
+        error instanceof Error
+          ? error.message
+          : "Não foi possível armazenar o PDF assinado."
+      );
+    } finally {
+      setUploadingSignedId(null);
+    }
+  };
+
+  const retryGeneratedReceipt = async (
+    receipt: NonNullable<typeof receiptHistory.data>[number]
+  ) => {
+    try {
+      const { doc, filename } = createSalaryReceiptPdf({
+        id: receipt.id,
+        paymentDate: receipt.paymentDate,
+        amountCents: receipt.amountCents,
+        employeeName: receipt.employeeNameSnapshot,
+        employeeCpf: receipt.employeeCpfSnapshot,
+        employeeAddress: receipt.employeeAddressSnapshot,
+        employer: receipt.employer,
+      });
+      const file = new File([doc.output("blob")], filename, {
+        type: "application/pdf",
+      });
+      await uploadReceiptPdf(receipt.id, "generated", file);
+      doc.save(filename);
+      await receiptHistory.refetch();
+      toast.success("PDF original armazenado e baixado.");
+    } catch (error) {
+      toast.error(
+        error instanceof Error ? error.message : "Não foi possível gerar o PDF."
+      );
+    }
+  };
+
   const countLabel = query.isLoading
     ? "Carregando…"
     : query.isError
       ? "Dados indisponíveis"
-      : `${query.data?.length ?? 0} funcionários`;
+      : `${employees.length} funcionários`;
   return (
     <div className="management-workspace employees-workspace">
       <PageHeading
         eyebrow="EQUIPE"
         title="Funcionários"
-        description="Cadastre e mantenha o vínculo dos frentistas com os turnos."
+        description="Mantenha os dados da equipe e guarde os recibos salariais assinados."
       />
       <div className="panel inline-create">
         <div className="inline-create-copy">
-          <span className="eyebrow">NOVO CADASTRO</span>
-          <strong>Adicionar funcionário</strong>
-          <small>Vincule usuários pelo menu Usuários e permissões.</small>
+          <span className="eyebrow">
+            {editingId ? "ATUALIZAR CADASTRO" : "NOVO CADASTRO"}
+          </span>
+          <strong>
+            {editingId ? "Dados do funcionário" : "Adicionar funcionário"}
+          </strong>
+          <small>CPF e endereço são usados no recibo salarial.</small>
         </div>
         <form
           onSubmit={event => {
             event.preventDefault();
-            if (name.trim()) create.mutate({ fullName: name });
+            const payload = {
+              fullName: employeeForm.fullName.trim(),
+              cpf: normalizeCpf(employeeForm.cpf),
+              address: employeeForm.address.trim(),
+            };
+            if (editingId) updateProfile.mutate({ id: editingId, ...payload });
+            else create.mutate(payload);
           }}
+          className="employee-profile-form"
         >
           <div className="field inline-create-field">
             <Label htmlFor="employee-name">Nome completo</Label>
             <Input
               id="employee-name"
               placeholder="Nome completo"
-              value={name}
-              onChange={event => setName(event.target.value)}
+              value={employeeForm.fullName}
+              onChange={event =>
+                setEmployeeForm(current => ({
+                  ...current,
+                  fullName: event.target.value,
+                }))
+              }
               required
               minLength={2}
             />
           </div>
-          <Button className="primary-button" disabled={create.isPending}>
-            <Plus size={16} /> Cadastrar
+          <div className="field inline-create-field">
+            <Label htmlFor="employee-cpf">CPF</Label>
+            <Input
+              id="employee-cpf"
+              inputMode="numeric"
+              autoComplete="off"
+              placeholder="000.000.000-00"
+              value={employeeForm.cpf}
+              onChange={event =>
+                setEmployeeForm(current => ({
+                  ...current,
+                  cpf: formatCpf(event.target.value),
+                }))
+              }
+              required
+              maxLength={14}
+            />
+          </div>
+          <div className="field inline-create-field employee-address-field">
+            <Label htmlFor="employee-address">Endereço completo</Label>
+            <Input
+              id="employee-address"
+              placeholder="Rua, número, bairro, cidade/UF"
+              value={employeeForm.address}
+              onChange={event =>
+                setEmployeeForm(current => ({
+                  ...current,
+                  address: event.target.value,
+                }))
+              }
+              required
+              maxLength={500}
+            />
+          </div>
+          <Button
+            className="primary-button"
+            disabled={create.isPending || updateProfile.isPending}
+          >
+            {editingId ? <Pencil size={16} /> : <Plus size={16} />}
+            {editingId ? "Salvar" : "Cadastrar"}
           </Button>
+          {editingId && (
+            <Button type="button" variant="outline" onClick={clearEmployeeForm}>
+              Cancelar
+            </Button>
+          )}
         </form>
       </div>
+      <section className="panel salary-receipt-panel">
+        <div className="salary-receipt-heading">
+          <div>
+            <span className="eyebrow">RECIBO SALARIAL</span>
+            <h2>Gerar PDF para assinatura</h2>
+            <p>
+              Baixe e envie ao funcionário. Ele assina no Gov.br e você anexa o
+              PDF assinado aqui.
+            </p>
+          </div>
+        </div>
+        <form className="salary-receipt-form" onSubmit={issueReceipt}>
+          <div className="field">
+            <Label htmlFor="receipt-employee">Funcionário</Label>
+            <select
+              id="receipt-employee"
+              className="form-select"
+              value={receiptEmployeeId}
+              onChange={event => setReceiptEmployeeId(event.target.value)}
+              required
+            >
+              <option value="">Selecione um funcionário</option>
+              {employees
+                .filter(employee => employee.active)
+                .map(employee => (
+                  <option key={employee.id} value={employee.id}>
+                    {employee.fullName}
+                  </option>
+                ))}
+            </select>
+          </div>
+          <div className="field">
+            <Label htmlFor="receipt-amount">Salário recebido (R$)</Label>
+            <Input
+              id="receipt-amount"
+              inputMode="decimal"
+              placeholder="0,00"
+              value={receiptAmount}
+              onChange={event => setReceiptAmount(event.target.value)}
+              required
+            />
+          </div>
+          <div className="field">
+            <Label htmlFor="receipt-date">Data do pagamento</Label>
+            <Input
+              id="receipt-date"
+              type="date"
+              value={paymentDate}
+              onChange={event => setPaymentDate(event.target.value)}
+              required
+            />
+          </div>
+          <Button
+            className="primary-button"
+            disabled={isIssuing || !employees.length}
+          >
+            <FileCheck2 size={16} />
+            {isIssuing ? "Gerando e armazenando…" : "Gerar e baixar PDF"}
+          </Button>
+        </form>
+        {selectedEmployee &&
+          (!selectedEmployee.cpf || !selectedEmployee.address) && (
+            <p className="salary-receipt-notice">
+              Complete o CPF e o endereço de {selectedEmployee.fullName} no
+              cadastro antes de emitir.
+            </p>
+          )}
+        <p className="salary-receipt-notice">
+          O sistema confere o formato do PDF, mas não valida criptograficamente
+          a assinatura do Gov.br. Confira a assinatura no portal oficial antes
+          de arquivar.
+        </p>
+      </section>
       <div className="panel table-panel">
         <SectionTitle title="Equipe cadastrada" subtitle={countLabel} />
         {query.isLoading ? (
@@ -4456,8 +4773,9 @@ function EmployeesPage() {
               <thead>
                 <tr>
                   <th>Nome completo</th>
+                  <th>CPF</th>
+                  <th>Endereço</th>
                   <th>Status</th>
-                  <th>Data de cadastro</th>
                   <th>Conta vinculada</th>
                   <th />
                 </tr>
@@ -4467,17 +4785,37 @@ function EmployeesPage() {
                   <tr key={employee.id}>
                     <td className="strong">{employee.fullName}</td>
                     <td>
+                      {employee.cpf ? formatCpf(employee.cpf) : "Não informado"}
+                    </td>
+                    <td>{employee.address || "Não informado"}</td>
+                    <td>
                       <span
                         className={`status-badge ${employee.active ? "success" : "neutral"}`}
                       >
                         {employee.active ? "Ativo" : "Inativo"}
                       </span>
                     </td>
-                    <td>
-                      {new Date(employee.createdAt).toLocaleDateString("pt-BR")}
-                    </td>
                     <td>{employee.linkedUserId ? "Sim" : "Não"}</td>
-                    <td>
+                    <td className="employee-actions-cell">
+                      <button
+                        className="table-action"
+                        onClick={() => {
+                          setEditingId(employee.id);
+                          setEmployeeForm({
+                            fullName: employee.fullName,
+                            cpf: employee.cpf ? formatCpf(employee.cpf) : "",
+                            address: employee.address ?? "",
+                          });
+                        }}
+                      >
+                        <Pencil size={14} /> Editar
+                      </button>
+                      <button
+                        className="table-action"
+                        onClick={() => setHistoryEmployeeId(employee.id)}
+                      >
+                        <History size={14} /> Recibos
+                      </button>
                       <button
                         className="table-action"
                         onClick={() =>
@@ -4499,10 +4837,105 @@ function EmployeesPage() {
           <EmptyPanel
             icon={Users}
             title="Nenhum funcionário cadastrado"
-            detail="Adicione os funcionários para habilitar sua seleção nos fechamentos."
+            detail="Adicione os funcionários para habilitar sua seleção nos fechamentos e recibos."
           />
         )}
       </div>
+      {historyEmployee && (
+        <section className="panel salary-history-panel">
+          <div className="salary-history-heading">
+            <div>
+              <span className="eyebrow">HISTÓRICO DE RECIBOS</span>
+              <h2>{historyEmployee.fullName}</h2>
+            </div>
+            <Button
+              variant="outline"
+              onClick={() => setHistoryEmployeeId(null)}
+            >
+              Fechar
+            </Button>
+          </div>
+          {receiptHistory.isLoading ? (
+            <div className="table-loading">Carregando recibos…</div>
+          ) : receiptHistory.isError ? (
+            <QueryError retry={() => receiptHistory.refetch()} />
+          ) : receiptHistory.data?.length ? (
+            <div className="salary-history-list">
+              {receiptHistory.data.map(receipt => (
+                <article className="salary-history-item" key={receipt.id}>
+                  <div className="salary-history-summary">
+                    <strong>{brl(receipt.amountCents)}</strong>
+                    <span>{dateLabel(receipt.paymentDate)}</span>
+                    <span
+                      className={`status-badge ${receipt.status === "assinado" ? "success" : "neutral"}`}
+                    >
+                      {receipt.status === "assinado"
+                        ? "Assinado"
+                        : receipt.status === "aguardando_assinatura"
+                          ? "Aguardando assinatura"
+                          : "PDF pendente"}
+                    </span>
+                  </div>
+                  <div className="salary-history-actions">
+                    {receipt.generatedFileKey && (
+                      <a
+                        className="table-action"
+                        href={`/api/files/${receipt.generatedFileKey}`}
+                        target="_blank"
+                        rel="noreferrer"
+                      >
+                        <Download size={14} /> PDF original
+                      </a>
+                    )}
+                    {!receipt.generatedFileKey && (
+                      <button
+                        className="table-action"
+                        onClick={() => void retryGeneratedReceipt(receipt)}
+                      >
+                        <FileCheck2 size={14} /> Gerar PDF
+                      </button>
+                    )}
+                    {receipt.signedFileKey ? (
+                      <a
+                        className="table-action"
+                        href={`/api/files/${receipt.signedFileKey}`}
+                        target="_blank"
+                        rel="noreferrer"
+                      >
+                        <Download size={14} /> PDF assinado
+                      </a>
+                    ) : receipt.generatedFileKey ? (
+                      <label className="table-action salary-upload-label">
+                        <FileCheck2 size={14} />
+                        {uploadingSignedId === receipt.id
+                          ? "Enviando…"
+                          : "Anexar assinado"}
+                        <input
+                          type="file"
+                          accept="application/pdf,.pdf"
+                          disabled={uploadingSignedId === receipt.id}
+                          onChange={event => {
+                            const file = event.target.files?.[0];
+                            if (file)
+                              void uploadSignedReceipt(receipt.id, file);
+                            event.target.value = "";
+                          }}
+                        />
+                      </label>
+                    ) : null}
+                  </div>
+                </article>
+              ))}
+            </div>
+          ) : (
+            <EmptyPanel
+              icon={History}
+              title="Nenhum recibo neste histórico"
+              detail="Os recibos emitidos para este funcionário aparecerão aqui."
+            />
+          )}
+        </section>
+      )}
     </div>
   );
 }

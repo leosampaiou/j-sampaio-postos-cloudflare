@@ -43,6 +43,7 @@ const TABLES = [
   "closures",
   "discrepancyAllocations",
   "discrepancyCases",
+  "salaryReceipts",
   "employees",
   "fuelPrices",
   "fuelPumps",
@@ -137,8 +138,7 @@ export async function resetIntegrationDatabase(
     const [{ productsExists }] = await client.unsafe<
       { productsExists: string | null }[]
     >(`select to_regclass('public.products') as "productsExists"`);
-    if (!productsExists)
-      await applyMigration(client, "0003_product_sales.sql");
+    if (!productsExists) await applyMigration(client, "0003_product_sales.sql");
     const [{ stockQuantityExists }] = await client.unsafe<
       { stockQuantityExists: string | null }[]
     >(
@@ -150,7 +150,10 @@ export async function resetIntegrationDatabase(
       `select column_name as "stockDebitedExists" from information_schema.columns where table_schema = 'public' and table_name = 'productSaleItems' and column_name = 'stockDebited' limit 1`
     );
     if (!stockQuantityExists || !stockDebitedExists)
-      await applyMigration(client, "0004_product_stock_and_sales_corrections.sql");
+      await applyMigration(
+        client,
+        "0004_product_stock_and_sales_corrections.sql"
+      );
     const [{ productStockMovementsExists }] = await client.unsafe<
       { productStockMovementsExists: string | null }[]
     >(
@@ -165,6 +168,27 @@ export async function resetIntegrationDatabase(
     );
     if (!notesReceiptsExists)
       await applyMigration(client, "0006_closure_notes_receipts.sql");
+    const [{ nonSaleLitersExists }] = await client.unsafe<
+      { nonSaleLitersExists: string | null }[]
+    >(
+      `select column_name as "nonSaleLitersExists" from information_schema.columns where table_schema = 'public' and table_name = 'closureNozzles' and column_name = 'nonSaleLiters' limit 1`
+    );
+    if (!nonSaleLitersExists)
+      await applyMigration(client, "0007_closure_non_sale_liters.sql");
+    const [{ productSalesGoalsExists }] = await client.unsafe<
+      { productSalesGoalsExists: string | null }[]
+    >(
+      `select to_regclass('public."productSalesGoals"') as "productSalesGoalsExists"`
+    );
+    if (!productSalesGoalsExists)
+      await applyMigration(client, "0008_product_sales_goals.sql");
+    const [{ salaryReceiptsExists }] = await client.unsafe<
+      { salaryReceiptsExists: string | null }[]
+    >(
+      `select to_regclass('public."salaryReceipts"') as "salaryReceiptsExists"`
+    );
+    if (!salaryReceiptsExists)
+      await applyMigration(client, "0009_salary_receipts.sql");
     const tables = TABLES.map(table => `"${table}"`).join(", ");
     await client.unsafe(`TRUNCATE TABLE ${tables} RESTART IDENTITY CASCADE`);
   } finally {
@@ -200,6 +224,7 @@ export class IntegrationHarness {
   readonly connectionString: string;
   readonly db: PostgresDatabase;
   readonly env: RuntimeBindings;
+  private employeeSequence = 0;
 
   constructor(
     connectionString = getTestUrl(),
@@ -292,7 +317,23 @@ export class IntegrationHarness {
   }
 
   async createEmployee(admin: IntegrationActor, fullName: string) {
-    const result = await (await this.as(admin)).employees.create({ fullName });
+    const base = String(100_000_000 + this.employeeSequence++);
+    const digits = [...base].map(Number);
+    const digit = (length: number, weight: number) => {
+      const total = digits
+        .slice(0, length)
+        .reduce((sum, value, index) => sum + value * (weight - index), 0);
+      const remainder = (total * 10) % 11;
+      return remainder === 10 ? 0 : remainder;
+    };
+    const cpf = `${base}${digit(9, 10)}${digit(10, 11)}`;
+    const result = await (
+      await this.as(admin)
+    ).employees.create({
+      fullName,
+      cpf,
+      address: "Rua de teste, 100, Centro, Vargem Grande/MA",
+    });
     return result.id;
   }
 

@@ -64,6 +64,13 @@
       "when": 1798205476334,
       "tag": "0008_product_sales_goals",
       "breakpoints": true
+    },
+    {
+      "idx": 9,
+      "version": "7",
+      "when": 1798630738954,
+      "tag": "0009_salary_receipts",
+      "breakpoints": true
     }
   ]
 }

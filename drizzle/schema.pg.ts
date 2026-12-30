@@ -155,6 +155,8 @@ export const employees = pgTable(
       onDelete: "set null",
     }),
     fullName: varchar("fullName", { length: 160 }).notNull(),
+    cpf: varchar("cpf", { length: 11 }),
+    address: varchar("address", { length: 500 }),
     active: boolean("active").default(true).notNull(),
     createdAt: timestamp("createdAt", { withTimezone: true, mode: "date" })
       .defaultNow()
@@ -165,9 +167,54 @@ export const employees = pgTable(
   },
   t => [
     index("employees_unit_idx").on(t.unitId),
+    uniqueIndex("employees_unit_cpf_unique")
+      .on(t.unitId, t.cpf)
+      .where(sql`${t.cpf} IS NOT NULL`),
     uniqueIndex("employees_linked_user_unique")
       .on(t.linkedUserId)
       .where(sql`${t.linkedUserId} IS NOT NULL`),
+  ]
+);
+
+export const salaryReceipts = pgTable(
+  "salaryReceipts",
+  {
+    id: serial("id").primaryKey(),
+    unitId: integer("unitId")
+      .notNull()
+      .references(() => units.id),
+    employeeId: integer("employeeId")
+      .notNull()
+      .references(() => employees.id),
+    employeeNameSnapshot: varchar("employeeNameSnapshot", {
+      length: 160,
+    }).notNull(),
+    employeeCpfSnapshot: varchar("employeeCpfSnapshot", {
+      length: 11,
+    }).notNull(),
+    employeeAddressSnapshot: varchar("employeeAddressSnapshot", {
+      length: 500,
+    }).notNull(),
+    amountCents: integer("amountCents").notNull(),
+    paymentDate: date("paymentDate", { mode: "string" }).notNull(),
+    generatedFileKey: varchar("generatedFileKey", { length: 420 }),
+    signedFileKey: varchar("signedFileKey", { length: 420 }),
+    createdBy: integer("createdBy")
+      .notNull()
+      .references(() => appUsers.id),
+    createdAt: timestamp("createdAt", { withTimezone: true, mode: "date" })
+      .defaultNow()
+      .notNull(),
+    signedAt: timestamp("signedAt", { withTimezone: true, mode: "date" }),
+  },
+  t => [
+    check("salary_receipt_amount_positive", sql`${t.amountCents} > 0`),
+    index("salary_receipts_unit_employee_date_idx").on(
+      t.unitId,
+      t.employeeId,
+      t.paymentDate
+    ),
+    index("salary_receipts_employee_date_idx").on(t.employeeId, t.paymentDate),
   ]
 );
 

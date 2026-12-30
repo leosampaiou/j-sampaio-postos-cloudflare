@@ -15,12 +15,25 @@ const KEY = `fuel-receipts/1/7/${UUID}.pdf`;
 const URL_BASE = "https://app.test/api/files/";
 const PDF = new TextEncoder().encode("%PDF-1.7 conteudo");
 
-function fakeDb(ownerFound: boolean, attachedKey: string | null = null) {
+function fakeDb(
+  ownerFound: boolean,
+  attachedKey: string | null = null,
+  signedKey: string | null = null
+) {
   const chain = {
     from: () => chain,
     where: () => chain,
     limit: async () =>
-      ownerFound ? [{ id: 7, fileKey: attachedKey }] : [],
+      ownerFound
+        ? [
+            {
+              id: 7,
+              fileKey: attachedKey,
+              generatedFileKey: attachedKey,
+              signedFileKey: signedKey,
+            },
+          ]
+        : [],
   };
   return { select: () => chain } as never;
 }
@@ -122,6 +135,64 @@ describe("handleFileRequest", () => {
     expect(new Uint8Array(await read.arrayBuffer())).toEqual(PDF);
   });
 
+  it("permite acessar o original e o assinado do recibo apenas quando vinculados", async () => {
+    login();
+    const originalKey = `salary-receipts/1/7/${UUID}.pdf`;
+    const signedKey = `salary-receipts/1/7/223e4567-e89b-12d3-a456-426614174000.pdf`;
+    const unattachedKey = `salary-receipts/1/7/323e4567-e89b-12d3-a456-426614174000.pdf`;
+    const { bucket } = fakeBucket();
+
+    expect(
+      (await handleFileRequest(put(originalKey), fakeDb(true), bucket)).status
+    ).toBe(201);
+    expect(
+      (
+        await handleFileRequest(
+          new Request(URL_BASE + originalKey),
+          fakeDb(true),
+          bucket
+        )
+      ).status
+    ).toBe(404);
+    expect(
+      (
+        await handleFileRequest(
+          put(signedKey),
+          fakeDb(true, originalKey),
+          bucket
+        )
+      ).status
+    ).toBe(201);
+
+    expect(
+      (
+        await handleFileRequest(
+          new Request(URL_BASE + originalKey),
+          fakeDb(true, originalKey, signedKey),
+          bucket
+        )
+      ).status
+    ).toBe(200);
+    expect(
+      (
+        await handleFileRequest(
+          new Request(URL_BASE + signedKey),
+          fakeDb(true, originalKey, signedKey),
+          bucket
+        )
+      ).status
+    ).toBe(200);
+    expect(
+      (
+        await handleFileRequest(
+          new Request(URL_BASE + unattachedKey),
+          fakeDb(true, originalKey, signedKey),
+          bucket
+        )
+      ).status
+    ).toBe(404);
+  });
+
   it("nega download quando o registro proprietário não existe", async () => {
     login();
     const { bucket } = fakeBucket();
@@ -139,7 +210,10 @@ describe("handleFileRequest", () => {
     stored.set(KEY, PDF.buffer.slice(0));
     const response = await handleFileRequest(
       new Request(URL_BASE + KEY),
-      fakeDb(true, `fuel-receipts/1/7/${"f".repeat(8)}-${"a".repeat(4)}-${"b".repeat(4)}-${"c".repeat(4)}-${"d".repeat(12)}.pdf`),
+      fakeDb(
+        true,
+        `fuel-receipts/1/7/${"f".repeat(8)}-${"a".repeat(4)}-${"b".repeat(4)}-${"c".repeat(4)}-${"d".repeat(12)}.pdf`
+      ),
       bucket
     );
     expect(response.status).toBe(404);
@@ -154,6 +228,7 @@ describe("handleFileRequest", () => {
     login();
     for (const bad of [
       `fuel-receipts/1/7/${UUID}.exe`,
+      `salary-receipts/1/7/${UUID}.png`,
       `fuel-receipts/1/../7/${UUID}.pdf`,
       "../secret.pdf",
     ]) {

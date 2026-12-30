@@ -4689,7 +4689,6 @@ a {
   }
 }
 
-
 /* Estrutura da área de produtos e controles compartilhados com o catálogo. */
 .product-sales-workspace {
   display: grid;
@@ -4798,5 +4797,159 @@ a {
   .product-scan-row .barcode-tools > button {
     width: 100%;
     justify-content: center;
+  }
+}
+
+/* Fluxo de recibos salariais e dados cadastrais da equipe. */
+.employees-workspace .inline-create {
+  display: grid;
+  align-items: stretch;
+  gap: 16px;
+}
+.employee-profile-form {
+  display: grid !important;
+  width: 100% !important;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  align-items: end;
+  gap: 12px !important;
+}
+.employee-address-field {
+  grid-column: 1 / -1;
+}
+.employee-profile-form > button {
+  min-height: 40px;
+  justify-self: start;
+}
+.salary-receipt-panel,
+.salary-history-panel {
+  display: grid;
+  gap: 16px;
+  padding: clamp(16px, 2.2vw, 24px);
+}
+.salary-receipt-heading h2,
+.salary-history-heading h2 {
+  margin: 4px 0 0;
+  color: #1f3048;
+  font-size: 1.0625rem;
+  letter-spacing: -0.02em;
+}
+.salary-receipt-heading p {
+  max-width: 760px;
+  margin: 7px 0 0;
+  color: #617087;
+  font-size: 0.875rem;
+  line-height: 1.5;
+}
+.salary-receipt-form {
+  display: grid;
+  grid-template-columns:
+    minmax(180px, 1.25fr) minmax(140px, 0.8fr) minmax(150px, 0.9fr)
+    auto;
+  align-items: end;
+  gap: 12px;
+}
+.salary-receipt-form .field {
+  min-width: 0;
+  margin: 0;
+}
+.salary-receipt-form .primary-button {
+  min-height: 40px;
+  white-space: nowrap;
+}
+.salary-receipt-notice {
+  margin: 0;
+  padding: 10px 12px;
+  border: 1px solid #dce7f5;
+  border-radius: 9px;
+  background: #f5f8fc;
+  color: #536783;
+  font-size: 0.75rem;
+  line-height: 1.5;
+}
+.employee-actions-cell,
+.salary-history-actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 10px;
+}
+.employee-actions-cell .table-action,
+.salary-history-actions .table-action {
+  min-height: 32px;
+  font-size: 0.75rem;
+}
+.salary-history-heading {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+}
+.salary-history-list {
+  display: grid;
+  gap: 10px;
+}
+.salary-history-item {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 16px;
+  padding: 13px 14px;
+  border: 1px solid #e2e8f0;
+  border-radius: 10px;
+  background: #fff;
+}
+.salary-history-summary {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 12px;
+  color: #68778c;
+  font-size: 0.8125rem;
+}
+.salary-history-summary strong {
+  color: #1f3048;
+  font-size: 0.9375rem;
+  font-variant-numeric: tabular-nums;
+}
+.salary-upload-label {
+  position: relative;
+  cursor: pointer;
+}
+.salary-upload-label input {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip: rect(0, 0, 0, 0);
+  white-space: nowrap;
+  clip-path: inset(50%);
+}
+@media (max-width: 900px) {
+  .salary-receipt-form {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+  .salary-receipt-form .primary-button {
+    justify-self: start;
+  }
+}
+@media (max-width: 620px) {
+  .employee-profile-form,
+  .salary-receipt-form {
+    grid-template-columns: 1fr;
+  }
+  .employee-address-field {
+    grid-column: auto;
+  }
+  .salary-receipt-form .primary-button {
+    width: 100%;
+    justify-content: center;
+  }
+  .salary-history-item {
+    align-items: flex-start;
+    flex-direction: column;
+  }
+  .salary-history-actions {
+    width: 100%;
+    align-items: flex-start;
   }
 }

@@ -21,6 +21,7 @@ import {
 } from "../shared/businessDate";
 import { calculateClosureDifferenceCents } from "../shared/closureFinancials";
 import { billableClosureLiters } from "../shared/inventory";
+import { isValidCpf, normalizeCpf } from "../shared/cpf";
 import {
   appSessions,
   appUsers,
@@ -53,6 +54,7 @@ import {
 import { discrepanciesRouter } from "./routers/discrepancies";
 import { inventoryRouter } from "./routers/inventory";
 import { productsRouter } from "./routers/products";
+import { salaryReceiptsRouter } from "./routers/salaryReceipts";
 import {
   clearSuccessfulLoginPair,
   consumeLoginAttempt,
@@ -94,6 +96,11 @@ const usernameSchema = z
     "Use letras, números, ponto, hífen ou sublinhado."
   );
 const passwordSchema = z.string().min(12).max(128);
+const cpfSchema = z
+  .string()
+  .trim()
+  .transform(normalizeCpf)
+  .refine(isValidCpf, "Informe um CPF válido.");
 const calendarDateSchema = z
   .string()
   .refine(isValidCalendarDate, "Informe uma data de calendário válida.");
@@ -374,9 +381,25 @@ const employeesRouter = router({
           )
         : eq(employees.unitId, ctx.user.unitId);
     return db
-      .select()
+      .select({
+        id: employees.id,
+        unitId: employees.unitId,
+        linkedUserId: employees.linkedUserId,
+        fullName: employees.fullName,
+        active: employees.active,
+        createdAt: employees.createdAt,
+        updatedAt: employees.updatedAt,
+      })
       .from(employees)
       .where(where)
+      .orderBy(asc(employees.fullName));
+  }),
+  manageList: managerProcedure.query(async ({ ctx }) => {
+    const db = ctx.db;
+    return db
+      .select()
+      .from(employees)
+      .where(eq(employees.unitId, ctx.user.unitId))
       .orderBy(asc(employees.fullName));
   }),
   participantOptions: protectedProcedure.query(async ({ ctx }) => {
@@ -390,25 +413,98 @@ const employeesRouter = router({
       .orderBy(asc(employees.fullName));
   }),
   create: managerProcedure
-    .input(z.object({ fullName: z.string().trim().min(2).max(160) }))
+    .input(
+      z.object({
+        fullName: z.string().trim().min(2).max(160),
+        cpf: cpfSchema,
+        address: z.string().trim().min(5).max(500),
+      })
+    )
     .mutation(async ({ input, ctx }) => {
       const db = ctx.db;
-      const id = await db.transaction(async tx => {
-        const [result] = await tx
-          .insert(employees)
-          .values({ unitId: ctx.user.unitId, fullName: input.fullName })
-          .returning({ id: employees.id });
-        await addAudit(
-          tx,
-          ctx.user.unitId,
-          ctx.user.id,
-          "employee",
-          result.id,
-          "created"
-        );
-        return result.id;
-      });
-      return { id };
+      try {
+        const id = await db.transaction(async tx => {
+          const [result] = await tx
+            .insert(employees)
+            .values({
+              unitId: ctx.user.unitId,
+              fullName: input.fullName,
+              cpf: input.cpf,
+              address: input.address,
+            })
+            .returning({ id: employees.id });
+          await addAudit(
+            tx,
+            ctx.user.unitId,
+            ctx.user.id,
+            "employee",
+            result.id,
+            "created"
+          );
+          return result.id;
+        });
+        return { id };
+      } catch (error) {
+        if (isUniqueViolation(error))
+          throw new TRPCError({
+            code: "CONFLICT",
+            message: "Já existe um funcionário com este CPF.",
+          });
+        throw error;
+      }
+    }),
+  updateProfile: managerProcedure
+    .input(
+      z.object({
+        id: positiveIntegerSchema,
+        fullName: z.string().trim().min(2).max(160),
+        cpf: cpfSchema,
+        address: z.string().trim().min(5).max(500),
+      })
+    )
+    .mutation(async ({ input, ctx }) => {
+      const db = ctx.db;
+      try {
+        await db.transaction(async tx => {
+          const [employee] = await tx
+            .select({ id: employees.id })
+            .from(employees)
+            .where(
+              and(
+                eq(employees.id, input.id),
+                eq(employees.unitId, ctx.user.unitId)
+              )
+            )
+            .limit(1);
+          if (!employee) throw new TRPCError({ code: "NOT_FOUND" });
+          await tx
+            .update(employees)
+            .set({
+              fullName: input.fullName,
+              cpf: input.cpf,
+              address: input.address,
+              updatedAt: new Date(),
+            })
+            .where(eq(employees.id, input.id));
+          await addAudit(
+            tx,
+            ctx.user.unitId,
+            ctx.user.id,
+            "employee",
+            input.id,
+            "profile_updated"
+          );
+        });
+        return { success: true };
+      } catch (error) {
+        if (error instanceof TRPCError) throw error;
+        if (isUniqueViolation(error))
+          throw new TRPCError({
+            code: "CONFLICT",
+            message: "Já existe um funcionário com este CPF.",
+          });
+        throw error;
+      }
     }),
   setActive: managerProcedure
     .input(z.object({ id: positiveIntegerSchema, active: z.boolean() }))
@@ -2681,6 +2777,7 @@ export const appRouter = router({
   inventory: inventoryRouter,
   discrepancies: discrepanciesRouter,
   products: productsRouter,
+  salaryReceipts: salaryReceiptsRouter,
   audit: auditRouter,
 });
 export type AppRouter = typeof appRouter;

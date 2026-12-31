@@ -941,12 +941,16 @@ export default function ProductSalesPage({ user, management }: { user: User; man
   return <div className="product-sales-workspace">
     <div className="product-page-header"><div><span className="eyebrow">PRODUTOS · OPERAÇÃO E GESTÃO</span><h1>Produtos</h1><p>Catálogo, estoque e desempenho das vendas em uma visão organizada.</p></div><Link href="/registrar-venda" className="product-register-sale"><ShoppingCart size={17} /> Registrar venda</Link></div>
     <nav className="product-management-tabs" aria-label="Seções de produtos">{tabs.map(({ id, label, icon: Icon }) => <button type="button" key={id} className={activeTab === id ? "active" : ""} aria-current={activeTab === id ? "page" : undefined} onClick={() => setActiveTab(id)}><Icon size={17} /><span>{label}</span></button>)}</nav>
-    <main className="product-tab-content" key={activeTab}>
+    <section
+      className="product-tab-content"
+      key={activeTab}
+      aria-label={`Seção ${tabs.find(tab => tab.id === activeTab)?.label ?? "Produtos"}`}
+    >
       {activeTab === "overview" && <ProductOverview period={period} />}
       {activeTab === "catalog" && <CatalogManager />}
       {activeTab === "stock" && <StockManagement />}
       {activeTab === "sales" && <SalesAndCommissions period={period} />}
       {activeTab === "goals" && <SalesGoals />}
-    </main>
+    </section>
   </div>;
 }

@@ -362,6 +362,17 @@ export default function Home({
     routine: true,
   });
   const [online, setOnline] = useState(navigator.onLine);
+  useEffect(() => {
+    if (!mobileOpen && !moreOpen) return;
+    const closeMenusOnEscape = (event: KeyboardEvent) => {
+      if (event.key === "Escape") {
+        setMobileOpen(false);
+        setMoreOpen(false);
+      }
+    };
+    window.addEventListener("keydown", closeMenusOnEscape);
+    return () => window.removeEventListener("keydown", closeMenusOnEscape);
+  }, [mobileOpen, moreOpen]);
   const settings = trpc.settings.get.useQuery();
   const offlineSync = trpc.closures.saveDraft.useMutation();
   const syncLock = useRef(false);
@@ -594,7 +605,11 @@ export default function Home({
   else content = <Dashboard user={user} />;
   return (
     <div className="app-shell redesign-shell">
-      <aside className={`sidebar ${mobileOpen ? "mobile-open" : ""}`}>
+      <aside
+        id="app-sidebar"
+        className={`sidebar ${mobileOpen ? "mobile-open" : ""}`}
+        aria-label="Navegação principal"
+      >
         <div className="sidebar-brand">
           <img src="/logo-jsampaio-640.png" alt="J Sampaio Postos" />
           <button
@@ -664,8 +679,10 @@ export default function Home({
         <header className="topbar">
           <button
             className="icon-button mobile-menu"
-            onClick={() => setMobileOpen(true)}
-            aria-label="Abrir menu"
+            onClick={() => setMobileOpen(value => !value)}
+            aria-expanded={mobileOpen}
+            aria-controls="app-sidebar"
+            aria-label={mobileOpen ? "Fechar menu" : "Abrir menu"}
           >
             <Menu size={20} />
           </button>
@@ -737,7 +754,12 @@ export default function Home({
           <span>Mais</span>
         </button>
         {moreOpen && (
-          <div id="mobile-more-menu" className="mobile-more-menu" role="menu">
+          <div
+            id="mobile-more-menu"
+            className="mobile-more-menu"
+            role="region"
+            aria-label="Mais opções de navegação"
+          >
             {permitted
               .filter(item => !mobileNavHrefs.has(item.href))
               .map(item => {
@@ -749,7 +771,6 @@ export default function Home({
                     className={
                       isNavHrefActive(item.href, location) ? "active" : ""
                     }
-                    role="menuitem"
                     aria-current={
                       isNavHrefActive(item.href, location) ? "page" : undefined
                     }
@@ -1129,6 +1150,11 @@ function Dashboard({ user }: { user: User }) {
   const validCustomRange =
     range !== "custom" ||
     (Boolean(customFrom && customTo) && customFrom <= customTo);
+  const monthStart = `${today.slice(0, 7)}-01`;
+  const summaryAnalytics = trpc.analytics.dashboard.useQuery(
+    { from: monthStart, to: today },
+    { enabled: user.role !== "frentista", retry: false }
+  );
   const analytics = trpc.analytics.dashboard.useQuery(
     { from, to },
     { enabled: user.role !== "frentista" && validCustomRange, retry: false }
@@ -1196,10 +1222,17 @@ function Dashboard({ user }: { user: User }) {
   const metricsUnavailable =
     analytics.isLoading || analytics.isError || !validCustomRange;
   const totals = data?.totals;
-  const displayMoney = (value?: number) =>
-    metricsUnavailable ? "—" : brl(value ?? 0);
-  const displayLiters = (value?: number) =>
-    metricsUnavailable ? "—" : liters(value ?? 0);
+  const summaryTotals = summaryAnalytics.data?.totals;
+  const summaryUnavailable =
+    summaryAnalytics.isLoading || summaryAnalytics.isError;
+  const displaySummaryMoney = (value?: number) =>
+    summaryUnavailable ? "—" : brl(value ?? 0);
+  const displaySummaryLiters = (value?: number) =>
+    summaryUnavailable ? "—" : liters(value ?? 0);
+  const monthLabel = new Date(`${monthStart}T12:00:00`).toLocaleDateString(
+    "pt-BR",
+    { month: "long", year: "numeric" }
+  );
   const chart =
     data?.byDay.map(row => ({
       ...row,
@@ -1208,20 +1241,7 @@ function Dashboard({ user }: { user: User }) {
         month: "short",
       }),
     })) ?? [];
-  const balance = totals?.netCashBalanceCents ?? 0;
-  const balanceStatus = analytics.isError
-    ? "Falha ao carregar"
-    : analytics.isLoading
-      ? "Carregando…"
-      : !validCustomRange
-        ? "Período inválido"
-        : balance > 0
-          ? "Saldo positivo"
-          : balance < 0
-            ? "Saldo negativo"
-            : "Saldo zerado";
-  const balanceValueClassName =
-    balance > 0 ? "text-success" : balance < 0 ? "text-danger" : "";
+  const shortage = totals?.shortageCents ?? 0;
   const periodLabel =
     (
       {
@@ -1255,7 +1275,7 @@ function Dashboard({ user }: { user: User }) {
       <PageHeading
         eyebrow="PAINEL DE OPERAÇÃO"
         title="Visão geral"
-        description="Veja o retrato de hoje, acompanhe o período escolhido e confira os tanques e fechamentos."
+        description="Acompanhe o faturamento e os litros vendidos neste mês e hoje. Os gráficos abaixo podem ser filtrados por período."
         action={
           <div className="heading-actions">
             <Label htmlFor="dashboard-range" className="sr-only">
@@ -1279,7 +1299,10 @@ function Dashboard({ user }: { user: User }) {
               className="icon-button refresh-button"
               title="Atualizar"
               aria-label="Atualizar indicadores"
-              onClick={() => analytics.refetch()}
+              onClick={() => {
+                void summaryAnalytics.refetch();
+                void analytics.refetch();
+              }}
               disabled={!validCustomRange}
             >
               <Activity size={18} />
@@ -1287,9 +1310,15 @@ function Dashboard({ user }: { user: User }) {
           </div>
         }
       />
+      {summaryAnalytics.isError && (
+        <QueryError
+          message="Não foi possível carregar os valores do mês e de hoje. Tente novamente."
+          retry={() => summaryAnalytics.refetch()}
+        />
+      )}
       {analytics.isError && (
         <QueryError
-          message="O dashboard não respondeu. Os valores não foram substituídos por zeros; tente carregar novamente."
+          message="Não foi possível carregar os gráficos do período. Tente novamente."
           retry={() => analytics.refetch()}
         />
       )}
@@ -1329,19 +1358,19 @@ function Dashboard({ user }: { user: User }) {
           aria-labelledby="metrics-period-title"
         >
           <div className="dashboard-metric-heading">
-            <h2 id="metrics-period-title">Período selecionado</h2>
-            <span>{periodLabel}</span>
+            <h2 id="metrics-period-title">Este mês</h2>
+            <span>{monthLabel}</span>
           </div>
           <div className="stats-grid">
             <StatCard
-              label="Faturamento no período"
-              value={displayMoney(totals?.monthSalesCents)}
+              label="Faturamento do mês"
+              value={displaySummaryMoney(summaryTotals?.monthSalesCents)}
               icon={Wallet}
               tone="yellow"
             />
             <StatCard
-              label="Litros no período"
-              value={displayLiters(totals?.monthLiters)}
+              label="Litros vendidos no mês"
+              value={displaySummaryLiters(summaryTotals?.monthLiters)}
               icon={Fuel}
               tone="blue"
             />
@@ -1357,14 +1386,14 @@ function Dashboard({ user }: { user: User }) {
           </div>
           <div className="stats-grid">
             <StatCard
-              label="Faturamento hoje"
-              value={displayMoney(totals?.todaySalesCents)}
+              label="Faturamento do dia"
+              value={displaySummaryMoney(summaryTotals?.todaySalesCents)}
               icon={Banknote}
               tone="navy"
             />
             <StatCard
               label="Litros vendidos hoje"
-              value={displayLiters(totals?.todayLiters)}
+              value={displaySummaryLiters(summaryTotals?.todayLiters)}
               icon={Fuel}
               tone="blue"
             />
@@ -1373,19 +1402,17 @@ function Dashboard({ user }: { user: User }) {
       </div>
       <section
         className="balance-highlight"
-        aria-label="Saldo de caixa no período selecionado"
+        aria-label="Faltas registradas nos fechamentos"
       >
-        <span className="eyebrow">
-          SALDO DE CAIXA · {periodLabel.toLocaleUpperCase("pt-BR")}
-        </span>
-        <strong className={balanceValueClassName}>
-          {metricsUnavailable ? "—" : brl(balance)}
-        </strong>
-        <span
-          className={`balance-status ${balance > 0 ? "positive" : balance < 0 ? "negative" : "neutral"}`}
-        >
-          {balanceStatus}
-        </span>
+        <div className="discrepancy-summary-copy">
+          <span className="eyebrow">
+            FALTAS REGISTRADAS · {periodLabel.toLocaleUpperCase("pt-BR")}
+          </span>
+        </div>
+        <strong>{metricsUnavailable ? "—" : brl(shortage)}</strong>
+        <Link href="/divergencias" className="balance-detail-link">
+          Ver controle de divergências <ArrowRight size={15} aria-hidden="true" />
+        </Link>
       </section>
       <TankStockOverview />
       <div className="dashboard-grid">

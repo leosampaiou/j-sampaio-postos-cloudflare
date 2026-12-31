@@ -132,11 +132,13 @@ const validatePeriod = (from?: string, to?: string) => {
       message: "A data inicial não pode ser posterior à final",
     });
 };
-const isUniqueViolation = (error: unknown) =>
-  typeof error === "object" &&
-  error !== null &&
-  "code" in error &&
-  (error as { code?: string }).code === "23505";
+const isUniqueViolation = (error: unknown, depth = 0): boolean => {
+  if (typeof error !== "object" || error === null || depth > 3) return false;
+  const wrapped = error as { code?: unknown; cause?: unknown };
+  return (
+    wrapped.code === "23505" || isUniqueViolation(wrapped.cause, depth + 1)
+  );
+};
 const classify = (differenceCents: number, toleranceCents: number) =>
   Math.abs(differenceCents) <= toleranceCents
     ? ("conferido" as const)
@@ -1224,7 +1226,10 @@ const closuresRouter = router({
       const productSalesRows = await db
         .select({ sale: productSales, item: productSaleItems })
         .from(productSales)
-        .innerJoin(productSaleItems, eq(productSaleItems.saleId, productSales.id))
+        .innerJoin(
+          productSaleItems,
+          eq(productSaleItems.saleId, productSales.id)
+        )
         .where(eq(productSales.closureId, input.id))
         .orderBy(desc(productSales.createdAt), asc(productSaleItems.id));
       const [unit] = await db
@@ -1480,7 +1485,9 @@ const closuresRouter = router({
             message: `${pump.number}: a leitura final não pode ser menor que a inicial.`,
           });
         const litersMilli = finalMilli - initialMilli;
-        const savedNozzle = priorNozzles.find(previous => previous.pumpId === n.pumpId);
+        const savedNozzle = priorNozzles.find(
+          previous => previous.pumpId === n.pumpId
+        );
         const nonSaleMilli = parseReading(
           ctx.user.role === "frentista" && savedNozzle
             ? savedNozzle.nonSaleLiters
@@ -1488,8 +1495,8 @@ const closuresRouter = router({
         );
         const nonSaleReason =
           ctx.user.role === "frentista" && savedNozzle
-            ? savedNozzle.nonSaleReason ?? ""
-            : n.nonSaleReason ?? "";
+            ? (savedNozzle.nonSaleReason ?? "")
+            : (n.nonSaleReason ?? "");
         if (nonSaleMilli > litersMilli)
           throw new TRPCError({
             code: "BAD_REQUEST",
@@ -2128,7 +2135,7 @@ const closuresRouter = router({
             });
           const reason = adjustment
             ? adjustment.nonSaleReason.trim()
-            : nozzle.nonSaleReason ?? "";
+            : (nozzle.nonSaleReason ?? "");
           if (nonSaleMilli > 0 && reason.length < 5)
             throw new TRPCError({
               code: "BAD_REQUEST",
@@ -2175,7 +2182,8 @@ const closuresRouter = router({
                 nonSaleLiters: (nonSaleMilli / 1000).toFixed(3),
                 nonSaleReason: nonSaleMilli > 0 ? reason : null,
               }),
-              reason: "Revisado por gerente durante a conferência do fechamento.",
+              reason:
+                "Revisado por gerente durante a conferência do fechamento.",
             });
           }
         }
@@ -2554,8 +2562,7 @@ const analyticsRouter = router({
       const total = (
         arr: typeof rows,
         key: "salesCents" | "productSalesCents" | "receivedCents"
-      ) =>
-        arr.reduce((sum, r) => sum + r[key], 0);
+      ) => arr.reduce((sum, r) => sum + r[key], 0);
       const nozzles = all.length
         ? await db
             .select({
@@ -2666,8 +2673,7 @@ const analyticsRouter = router({
       });
       const todayLiters = todayNozzles.reduce(
         (sum, nozzle) =>
-          sum +
-          billableClosureLiters(nozzle.liters, nozzle.nonSaleLiters),
+          sum + billableClosureLiters(nozzle.liters, nozzle.nonSaleLiters),
         0
       );
       const surplusCents = all

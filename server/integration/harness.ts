@@ -106,6 +106,18 @@ async function applyMigration(
   });
 }
 
+async function hasColumn(
+  client: ReturnType<typeof postgres>,
+  table: string,
+  column: string
+) {
+  const [result] = await client.unsafe<{ exists: boolean }[]>(
+    `select exists(select 1 from information_schema.columns where table_schema = 'public' and table_name = $1 and column_name = $2) as exists`,
+    [table, column]
+  );
+  return result?.exists === true;
+}
+
 /** Limpa apenas o banco indicado por PG_TEST_URL; nunca usa DATABASE_URL. */
 export async function resetIntegrationDatabase(
   connectionString = getTestUrl()
@@ -123,11 +135,7 @@ export async function resetIntegrationDatabase(
     >(`select to_regclass('public."loginAttemptLimits"') as "limiterExists"`);
     if (!limiterExists)
       await applyMigration(client, "0001_security_hardening.sql");
-    const [{ deletedAtExists }] = await client.unsafe<
-      { deletedAtExists: string | null }[]
-    >(
-      `select column_name as "deletedAtExists" from information_schema.columns where table_schema = 'public' and table_name = 'closures' and column_name = 'deletedAt' limit 1`
-    );
+    const deletedAtExists = await hasColumn(client, "closures", "deletedAt");
     const [{ activeIndexExists }] = await client.unsafe<
       { activeIndexExists: string | null }[]
     >(
@@ -139,15 +147,15 @@ export async function resetIntegrationDatabase(
       { productsExists: string | null }[]
     >(`select to_regclass('public.products') as "productsExists"`);
     if (!productsExists) await applyMigration(client, "0003_product_sales.sql");
-    const [{ stockQuantityExists }] = await client.unsafe<
-      { stockQuantityExists: string | null }[]
-    >(
-      `select column_name as "stockQuantityExists" from information_schema.columns where table_schema = 'public' and table_name = 'products' and column_name = 'stockQuantity' limit 1`
+    const stockQuantityExists = await hasColumn(
+      client,
+      "products",
+      "stockQuantity"
     );
-    const [{ stockDebitedExists }] = await client.unsafe<
-      { stockDebitedExists: string | null }[]
-    >(
-      `select column_name as "stockDebitedExists" from information_schema.columns where table_schema = 'public' and table_name = 'productSaleItems' and column_name = 'stockDebited' limit 1`
+    const stockDebitedExists = await hasColumn(
+      client,
+      "productSaleItems",
+      "stockDebited"
     );
     if (!stockQuantityExists || !stockDebitedExists)
       await applyMigration(
@@ -161,17 +169,17 @@ export async function resetIntegrationDatabase(
     );
     if (!productStockMovementsExists)
       await applyMigration(client, "0005_product_stock_ledger.sql");
-    const [{ notesReceiptsExists }] = await client.unsafe<
-      { notesReceiptsExists: string | null }[]
-    >(
-      `select column_name as "notesReceiptsExists" from information_schema.columns where table_schema = 'public' and table_name = 'closures' and column_name = 'notesReceiptsCents' limit 1`
+    const notesReceiptsExists = await hasColumn(
+      client,
+      "closures",
+      "notesReceiptsCents"
     );
     if (!notesReceiptsExists)
       await applyMigration(client, "0006_closure_notes_receipts.sql");
-    const [{ nonSaleLitersExists }] = await client.unsafe<
-      { nonSaleLitersExists: string | null }[]
-    >(
-      `select column_name as "nonSaleLitersExists" from information_schema.columns where table_schema = 'public' and table_name = 'closureNozzles' and column_name = 'nonSaleLiters' limit 1`
+    const nonSaleLitersExists = await hasColumn(
+      client,
+      "closureNozzles",
+      "nonSaleLiters"
     );
     if (!nonSaleLitersExists)
       await applyMigration(client, "0007_closure_non_sale_liters.sql");
@@ -189,6 +197,20 @@ export async function resetIntegrationDatabase(
     );
     if (!salaryReceiptsExists)
       await applyMigration(client, "0009_salary_receipts.sql");
+    const baseAmountCentsExists = await hasColumn(
+      client,
+      "salaryReceipts",
+      "baseAmountCents"
+    );
+    if (!baseAmountCentsExists)
+      await applyMigration(client, "0010_salary_receipt_breakdown.sql");
+    const invoiceAccessKeyExists = await hasColumn(
+      client,
+      "stockMovements",
+      "invoiceAccessKey"
+    );
+    if (!invoiceAccessKeyExists)
+      await applyMigration(client, "0011_stock_receipt_invoice_key.sql");
     const tables = TABLES.map(table => `"${table}"`).join(", ");
     await client.unsafe(`TRUNCATE TABLE ${tables} RESTART IDENTITY CASCADE`);
   } finally {
@@ -326,6 +348,7 @@ export class IntegrationHarness {
       const remainder = (total * 10) % 11;
       return remainder === 10 ? 0 : remainder;
     };
+    digits.push(digit(9, 10));
     const cpf = `${base}${digit(9, 10)}${digit(10, 11)}`;
     const result = await (
       await this.as(admin)

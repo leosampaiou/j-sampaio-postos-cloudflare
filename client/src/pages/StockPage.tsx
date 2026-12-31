@@ -3,6 +3,7 @@ import {
   ArrowDown,
   ArrowUp,
   CircleAlert,
+  CheckCircle2,
   ClipboardList,
   Download,
   FileSpreadsheet,
@@ -12,6 +13,7 @@ import {
   Plus,
   RefreshCw,
   Save,
+  ScanBarcode,
   Upload,
   Warehouse,
 } from "lucide-react";
@@ -27,6 +29,9 @@ import {
   FuelTypeRadioGroup,
 } from "@/components/FuelType";
 import TankSampleCoverageNotice from "@/components/TankSampleCoverageNotice";
+import InvoiceScanDialog, {
+  type InvoiceDraft,
+} from "@/components/InvoiceScanDialog";
 import { FUEL_TYPES, fuelTypeLabel } from "@shared/fuel";
 import {
   exportManagementPdf,
@@ -125,6 +130,8 @@ export default function StockPage({ user }: { user: User }) {
   const attachDocument = trpc.inventory.attachReceiptDocument.useMutation();
   const recordMeasurement = trpc.inventory.recordMeasurement.useMutation();
   const recordWriteoff = trpc.inventory.recordWriteoff.useMutation();
+  const [scanOpen, setScanOpen] = useState(false);
+  const [receiptDraft, setReceiptDraft] = useState<InvoiceDraft | null>(null);
   const receiptKey = useRef(freshIdempotencyKey());
   const writeoffKey = useRef(freshIdempotencyKey());
 
@@ -137,6 +144,18 @@ export default function StockPage({ user }: { user: User }) {
     ]);
   };
   const tankRows = tanks.data ?? [];
+  const activeTankOptions = useMemo(
+    () =>
+      tankRows
+        .filter(tank => tank.active)
+        .map(tank => ({
+          id: tank.id,
+          name: tank.name,
+          code: tank.code,
+          fuelType: tank.fuelType as (typeof FUEL_TYPES)[number],
+        })),
+    [tankRows]
+  );
   const selectedTankFuel = (tankId: string) =>
     tankRows.find(tank => String(tank.id) === tankId)?.fuelType;
   const dashboardById = useMemo(
@@ -206,6 +225,8 @@ export default function StockPage({ user }: { user: User }) {
         supplier: String(form.get("supplier") ?? ""),
         invoiceNumber:
           String(form.get("invoiceNumber") ?? "").trim() || undefined,
+        invoiceAccessKey:
+          String(form.get("invoiceAccessKey") ?? "").trim() || undefined,
         occurredAt: new Date(String(form.get("occurredAt"))).toISOString(),
         quantityLiters: Number(form.get("quantityLiters")),
         acquisitionValueCents: toCents(
@@ -248,6 +269,7 @@ export default function StockPage({ user }: { user: User }) {
       receiptKey.current = freshIdempotencyKey();
       formElement.reset();
       setReceiptTankId("");
+      setReceiptDraft(null);
       await refresh();
       toast.success(
         result.duplicate
@@ -1269,7 +1291,43 @@ export default function StockPage({ user }: { user: User }) {
               </div>
               <ArrowDown size={18} />
             </div>
-            <form className="stock-form-grid" onSubmit={submitReceipt}>
+            <form
+              key={receiptDraft?.token ?? "manual"}
+              className="stock-form-grid"
+              onSubmit={submitReceipt}
+            >
+              <div className="stock-form-wide invoice-scan-cta">
+                <div className="invoice-scan-cta-copy">
+                  <strong>
+                    <ScanBarcode size={18} /> Entrada por nota fiscal
+                  </strong>
+                  <span>
+                    Leia o código de barras do DANFE ou o QR Code da NFC-e: o
+                    sistema reconhece a chave, o fornecedor e a nota.
+                  </span>
+                  {receiptDraft && (
+                    <span className="invoice-scan-detected">
+                      <CheckCircle2 size={15} /> {receiptDraft.summary}{" "}
+                      preenchida abaixo. Confira e confirme.
+                    </span>
+                  )}
+                </div>
+                <Button
+                  type="button"
+                  className="primary-button"
+                  onClick={() => setScanOpen(true)}
+                >
+                  <ScanBarcode size={16} />
+                  {receiptDraft ? "Ler outra nota" : "Ler nota fiscal"}
+                </Button>
+              </div>
+              {receiptDraft?.invoiceAccessKey && (
+                <input
+                  type="hidden"
+                  name="invoiceAccessKey"
+                  defaultValue={receiptDraft.invoiceAccessKey}
+                />
+              )}
               <div className="field">
                 <Label htmlFor="receipt-tank">Tanque de destino</Label>
                 <select
@@ -1277,7 +1335,7 @@ export default function StockPage({ user }: { user: User }) {
                   className="form-select"
                   name="tankId"
                   required
-                  defaultValue=""
+                  value={receiptTankId}
                   onChange={event => setReceiptTankId(event.target.value)}
                 >
                   <option value="" disabled>
@@ -1303,6 +1361,7 @@ export default function StockPage({ user }: { user: User }) {
                   required
                   minLength={2}
                   maxLength={180}
+                  defaultValue={receiptDraft?.supplier ?? ""}
                 />
               </div>
               <div className="field">
@@ -1311,6 +1370,7 @@ export default function StockPage({ user }: { user: User }) {
                   id="receipt-invoice"
                   name="invoiceNumber"
                   maxLength={80}
+                  defaultValue={receiptDraft?.invoiceNumber ?? ""}
                 />
               </div>
               <div className="field">
@@ -1319,7 +1379,7 @@ export default function StockPage({ user }: { user: User }) {
                   id="receipt-date-time"
                   name="occurredAt"
                   type="datetime-local"
-                  defaultValue={localDateTime()}
+                  defaultValue={receiptDraft?.occurredAt ?? localDateTime()}
                   required
                 />
               </div>
@@ -1335,6 +1395,11 @@ export default function StockPage({ user }: { user: User }) {
                   step="0.001"
                   min="0.001"
                   required
+                  defaultValue={
+                    receiptDraft?.quantityLiters != null
+                      ? String(receiptDraft.quantityLiters)
+                      : ""
+                  }
                 />
               </div>
               <div className="field">
@@ -1347,6 +1412,13 @@ export default function StockPage({ user }: { user: User }) {
                   inputMode="decimal"
                   placeholder="0,00"
                   required
+                  defaultValue={
+                    receiptDraft?.totalCents != null
+                      ? (receiptDraft.totalCents / 100)
+                          .toFixed(2)
+                          .replace(".", ",")
+                      : ""
+                  }
                 />
               </div>
               <div className="field">
@@ -1368,6 +1440,7 @@ export default function StockPage({ user }: { user: User }) {
                   name="notes"
                   maxLength={2000}
                   rows={2}
+                  defaultValue={receiptDraft?.notes ?? ""}
                 />
               </div>
               <div className="stock-form-actions">
@@ -1822,6 +1895,18 @@ export default function StockPage({ user }: { user: User }) {
           )}
         </section>
       </section>
+      <InvoiceScanDialog
+        open={scanOpen}
+        onOpenChange={setScanOpen}
+        tanks={activeTankOptions}
+        onApply={draft => {
+          setReceiptDraft(draft);
+          setReceiptTankId(draft.tankId ? String(draft.tankId) : "");
+          toast.success(
+            `Dados da ${draft.summary} preenchidos. Confira e confirme a entrada.`
+          );
+        }}
+      />
     </div>
   );
 }

@@ -41,6 +41,9 @@ import {
   type TankSalesRecord,
 } from "../../shared/inventory";
 import { adminProcedure, managerProcedure, router } from "../_core/trpc";
+import { isValidAccessKey, normalizeAccessKey } from "../../shared/nfe";
+import { parseNfeXml } from "../../shared/nfeXml";
+import { lookupInvoiceByKey } from "../nfeLookup";
 
 const litersInput = z
   .number()
@@ -59,6 +62,45 @@ const dateInput = z
   .refine(isValidCalendarDate, "Informe uma data de calendário válida.");
 const fuelNameInput = z.enum(FUEL_TYPES);
 const safeNumber = (value: unknown) => Number(value ?? 0);
+
+async function findInvoiceConflict(
+  executor: any,
+  unitId: number,
+  tankId: number,
+  invoiceNumber: string | null,
+  invoiceAccessKey: string | null
+) {
+  const checks = [
+    {
+      condition: invoiceAccessKey
+        ? eq(stockMovements.invoiceAccessKey, invoiceAccessKey)
+        : null,
+      message: "Esta nota fiscal já foi lançada para este tanque.",
+    },
+    {
+      condition: invoiceNumber
+        ? eq(stockMovements.invoiceNumber, invoiceNumber)
+        : null,
+      message: "Esta nota fiscal já foi lançada para o tanque selecionado.",
+    },
+  ];
+  for (const check of checks) {
+    if (!check.condition) continue;
+    const [duplicate] = await executor
+      .select({ id: stockMovements.id })
+      .from(stockMovements)
+      .where(
+        and(
+          eq(stockMovements.unitId, unitId),
+          eq(stockMovements.tankId, tankId),
+          check.condition
+        )
+      )
+      .limit(1);
+    if (duplicate) return check.message;
+  }
+  return null;
+}
 
 async function logAudit(
   tx: any,
@@ -797,12 +839,46 @@ export const inventoryRouter = router({
       return { success: true };
     }),
 
+  parseInvoiceXml: managerProcedure
+    .input(z.object({ xml: z.string().min(20).max(2_000_000) }))
+    .mutation(async ({ input }) => {
+      try {
+        return parseNfeXml(input.xml);
+      } catch (error) {
+        throw new TRPCError({
+          code: "BAD_REQUEST",
+          message:
+            error instanceof Error
+              ? error.message
+              : "XML não é uma NF-e válida.",
+        });
+      }
+    }),
+
+  lookupInvoice: managerProcedure
+    .input(z.object({ accessKey: z.string().min(44).max(60) }))
+    .mutation(async ({ input, ctx }) => {
+      const accessKey = normalizeAccessKey(input.accessKey);
+      if (!accessKey || !isValidAccessKey(accessKey)) {
+        throw new TRPCError({
+          code: "BAD_REQUEST",
+          message: "Chave de acesso inválida.",
+        });
+      }
+      return lookupInvoiceByKey(accessKey, {
+        providerUrl: ctx.env.NFE_LOOKUP_URL ?? null,
+        providerToken: ctx.env.NFE_LOOKUP_TOKEN ?? null,
+        registryUrl: ctx.env.CNPJ_REGISTRY_URL ?? null,
+      });
+    }),
+
   createReceipt: managerProcedure
     .input(
       z.object({
         tankId: z.number().int().positive(),
         supplier: z.string().trim().min(2).max(180),
         invoiceNumber: z.string().trim().max(80).optional(),
+        invoiceAccessKey: z.string().trim().optional(),
         occurredAt: z.string().datetime(),
         quantityLiters: positiveLitersInput,
         acquisitionValueCents: z.number().int().positive().max(2_000_000_000),
@@ -813,6 +889,18 @@ export const inventoryRouter = router({
     .mutation(async ({ input, ctx }) => {
       const db = ctx.db;
       const sourceKey = `receipt:${ctx.user.unitId}:${input.idempotencyKey}`;
+      const invoiceAccessKey = input.invoiceAccessKey
+        ? normalizeAccessKey(input.invoiceAccessKey)
+        : null;
+      if (
+        input.invoiceAccessKey &&
+        (!invoiceAccessKey || !isValidAccessKey(invoiceAccessKey))
+      ) {
+        throw new TRPCError({
+          code: "BAD_REQUEST",
+          message: "Chave de acesso inválida.",
+        });
+      }
       const [duplicateKey] = await db
         .select({ id: stockMovements.id })
         .from(stockMovements)
@@ -834,25 +922,15 @@ export const inventoryRouter = router({
             .where(eq(stockMovements.sourceKey, sourceKey))
             .limit(1);
           if (duplicate) return { id: duplicate.id, duplicate: true };
-          if (invoice) {
-            const [sameInvoice] = await tx
-              .select({ id: stockMovements.id })
-              .from(stockMovements)
-              .where(
-                and(
-                  eq(stockMovements.unitId, ctx.user.unitId),
-                  eq(stockMovements.tankId, tank.id),
-                  eq(stockMovements.invoiceNumber, invoice)
-                )
-              )
-              .limit(1);
-            if (sameInvoice)
-              throw new TRPCError({
-                code: "CONFLICT",
-                message:
-                  "Esta nota fiscal já foi lançada para o tanque selecionado.",
-              });
-          }
+          const invoiceConflict = await findInvoiceConflict(
+            tx,
+            ctx.user.unitId,
+            tank.id,
+            invoice,
+            invoiceAccessKey
+          );
+          if (invoiceConflict)
+            throw new TRPCError({ code: "CONFLICT", message: invoiceConflict });
           const current = await movementBalance(tx, ctx.user.unitId, tank.id);
           if (
             current + input.quantityLiters >
@@ -873,6 +951,7 @@ export const inventoryRouter = router({
               sourceKey,
               supplier: input.supplier,
               invoiceNumber: invoice,
+              invoiceAccessKey,
               acquisitionValueCents: input.acquisitionValueCents,
               notes: input.notes || null,
               occurredAt: new Date(input.occurredAt),
@@ -907,7 +986,7 @@ export const inventoryRouter = router({
           .where(eq(stockMovements.sourceKey, sourceKey))
           .limit(1);
         if (duplicate) return { id: duplicate.id, duplicate: true };
-        if (invoice) {
+        if (invoice || invoiceAccessKey) {
           const [tank] = await db
             .select({ id: fuelTanks.id })
             .from(fuelTanks)
@@ -919,22 +998,17 @@ export const inventoryRouter = router({
             )
             .limit(1);
           if (tank) {
-            const [sameInvoice] = await db
-              .select({ id: stockMovements.id })
-              .from(stockMovements)
-              .where(
-                and(
-                  eq(stockMovements.unitId, ctx.user.unitId),
-                  eq(stockMovements.tankId, tank.id),
-                  eq(stockMovements.invoiceNumber, invoice)
-                )
-              )
-              .limit(1);
-            if (sameInvoice)
+            const invoiceConflict = await findInvoiceConflict(
+              db,
+              ctx.user.unitId,
+              tank.id,
+              invoice,
+              invoiceAccessKey
+            );
+            if (invoiceConflict)
               throw new TRPCError({
                 code: "CONFLICT",
-                message:
-                  "Esta nota fiscal já foi lançada para o tanque selecionado.",
+                message: invoiceConflict,
               });
           }
         }

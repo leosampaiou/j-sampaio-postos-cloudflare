@@ -78,6 +78,13 @@
       "when": 1798710984357,
       "tag": "0010_salary_receipt_breakdown",
       "breakpoints": true
+    },
+    {
+      "idx": 11,
+      "version": "7",
+      "when": 1798729524817,
+      "tag": "0011_stock_receipt_invoice_key",
+      "breakpoints": true
     }
   ]
 }

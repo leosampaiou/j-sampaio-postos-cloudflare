@@ -11,6 +11,9 @@ import { authenticateRequest } from "./appAuth";
 export interface RuntimeBindings {
   PG_DATABASE_URL?: string;
   INITIAL_ADMIN_SETUP_KEY?: string;
+  NFE_LOOKUP_URL?: string;
+  NFE_LOOKUP_TOKEN?: string;
+  CNPJ_REGISTRY_URL?: string;
   HYPERDRIVE?: HyperdriveBinding;
   R2?: R2BucketLike;
 }
@@ -72,6 +75,9 @@ export async function createExpressContext(
   const env: RuntimeBindings = {
     PG_DATABASE_URL: process.env.PG_DATABASE_URL,
     INITIAL_ADMIN_SETUP_KEY: process.env.INITIAL_ADMIN_SETUP_KEY,
+    NFE_LOOKUP_URL: process.env.NFE_LOOKUP_URL,
+    NFE_LOOKUP_TOKEN: process.env.NFE_LOOKUP_TOKEN,
+    CNPJ_REGISTRY_URL: process.env.CNPJ_REGISTRY_URL,
   };
 
   // Express remains a development adapter. PostgreSQL must be configured

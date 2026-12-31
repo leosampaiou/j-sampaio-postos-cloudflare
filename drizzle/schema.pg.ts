@@ -704,6 +704,7 @@ export const stockMovements = pgTable(
     sourcePumpId: integer("sourcePumpId").references(() => fuelPumps.id),
     supplier: varchar("supplier", { length: 180 }),
     invoiceNumber: varchar("invoiceNumber", { length: 80 }),
+    invoiceAccessKey: varchar("invoiceAccessKey", { length: 44 }),
     acquisitionValueCents: integer("acquisitionValueCents"),
     documentKey: varchar("documentKey", { length: 420 }),
     notes: text("notes"),
@@ -723,6 +724,9 @@ export const stockMovements = pgTable(
       t.tankId,
       t.invoiceNumber
     ),
+    index("stock_movement_invoice_key_idx")
+      .on(t.unitId, t.tankId, t.invoiceAccessKey)
+      .where(sql`${t.invoiceAccessKey} IS NOT NULL`),
     index("stock_movement_tank_time_idx").on(t.unitId, t.tankId, t.occurredAt),
     index("stock_movement_closure_pump_idx").on(
       t.sourceClosureId,

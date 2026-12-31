@@ -23,7 +23,7 @@ export interface R2BucketLike {
   get(key: string): Promise<R2ObjectBodyLike | null>;
   put(
     key: string,
-    value: ReadableStream<Uint8Array>,
+    value: ArrayBuffer,
     options?: {
       onlyIf?: { etagDoesNotMatch?: string };
       httpMetadata?: { contentType?: string };
@@ -308,7 +308,11 @@ export async function handleFileRequest(
   );
 
   try {
-    const stored = await bucket.put(key, validatedBody, {
+    // R2 requires a known byte length for ReadableStream values. The incoming
+    // request may not include Content-Length, and TransformStream does not
+    // preserve that metadata, so buffer only after enforcing the 10 MB limit.
+    const fileBytes = await new Response(validatedBody).arrayBuffer();
+    const stored = await bucket.put(key, fileBytes, {
       onlyIf: { etagDoesNotMatch: "*" },
       httpMetadata: { contentType: expectedType },
       customMetadata: {

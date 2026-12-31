@@ -151,6 +151,13 @@ describe("handleFileRequest", () => {
     );
     expect(response.status).toBe(201);
     expect(stored.size).toBe(1);
+    expect(bucket.put).toHaveBeenCalledWith(
+      KEY,
+      expect.any(ArrayBuffer),
+      expect.objectContaining({
+        httpMetadata: { contentType: "application/pdf" },
+      })
+    );
 
     const oversized = new Uint8Array(10_485_761);
     oversized.set(PDF);
@@ -294,7 +301,7 @@ describe("handleFileRequest", () => {
     expect((await handleFileRequest(put(), fakeDb(false), bucket)).status).toBe(
       404
     );
-    expect(bucket.put).toHaveBeenCalledTimes(1);
+    expect(bucket.put).not.toHaveBeenCalled();
   });
 
   it("valida os oito bytes da assinatura PNG", async () => {

@@ -209,3 +209,48 @@ export function createSalaryReceiptPdf(receipt: SalaryReceiptPdfInput) {
     amountWords,
   };
 }
+
+export async function shareSalaryReceiptPdf(receipt: SalaryReceiptPdfInput) {
+  const { doc, filename } = createSalaryReceiptPdf(receipt);
+  const file = new File([doc.output("blob")], filename, {
+    type: "application/pdf",
+  });
+  const date = new Date(`${receipt.paymentDate}T12:00:00`).toLocaleDateString(
+    "pt-BR"
+  );
+  const message = `Olá! Segue o recibo salarial referente a ${date}, no valor líquido de ${money(receipt.amountCents)}.`;
+
+  if (
+    typeof navigator.share === "function" &&
+    typeof navigator.canShare === "function" &&
+    navigator.canShare({ files: [file] })
+  ) {
+    await navigator.share({ files: [file], title: filename, text: message });
+    return "shared" as const;
+  }
+
+  doc.save(filename);
+  window.open(
+    `https://wa.me/?text=${encodeURIComponent(message)}`,
+    "_blank",
+    "noopener,noreferrer"
+  );
+  return "downloaded" as const;
+}
+
+export function printSalaryReceiptPdf(receipt: SalaryReceiptPdfInput) {
+  const { doc, filename } = createSalaryReceiptPdf(receipt);
+  doc.autoPrint({ variant: "non-conform" });
+  const url = URL.createObjectURL(doc.output("blob"));
+  const printWindow = window.open(url, "_blank");
+
+  if (!printWindow) {
+    window.setTimeout(() => URL.revokeObjectURL(url), 60_000);
+    doc.save(filename);
+    return "downloaded" as const;
+  }
+
+  printWindow.opener = null;
+  window.setTimeout(() => URL.revokeObjectURL(url), 5 * 60_000);
+  return "opened" as const;
+}

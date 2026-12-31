@@ -27,7 +27,11 @@ import {
 } from "@/components/ui/alert-dialog";
 import { toast } from "sonner";
 import { shareClosurePdf } from "@/lib/closurePdf";
-import { createSalaryReceiptPdf } from "@/lib/salaryReceiptPdf";
+import {
+  createSalaryReceiptPdf,
+  printSalaryReceiptPdf,
+  shareSalaryReceiptPdf,
+} from "@/lib/salaryReceiptPdf";
 import {
   openClosurePrintWindow,
   type ClosurePrintInput,
@@ -90,6 +94,7 @@ import {
   Plus,
   Printer,
   Search,
+  Share2,
   ShoppingCart,
   Settings,
   ShieldCheck,
@@ -4708,6 +4713,61 @@ function EmployeesPage() {
     }
   })();
 
+  const receiptPdfInput = (
+    receipt: NonNullable<typeof receiptHistory.data>[number]
+  ) => ({
+    id: receipt.id,
+    paymentDate: receipt.paymentDate,
+    amountCents: receipt.amountCents,
+    baseAmountCents: receipt.baseAmountCents,
+    commissionCents: receipt.commissionCents,
+    deductionsCents: receipt.deductionsCents,
+    deductionsDescription: receipt.deductionsDescription,
+    employeeName: receipt.employeeNameSnapshot,
+    employeeCpf: receipt.employeeCpfSnapshot,
+    employeeAddress: receipt.employeeAddressSnapshot,
+    employer: receipt.employer,
+  });
+
+  const shareReceipt = async (
+    receipt: NonNullable<typeof receiptHistory.data>[number]
+  ) => {
+    try {
+      const result = await shareSalaryReceiptPdf(receiptPdfInput(receipt));
+      toast.success(
+        result === "shared"
+          ? "PDF pronto para compartilhar. Selecione WhatsApp na lista."
+          : "PDF baixado. Abra o WhatsApp e anexe o arquivo à conversa."
+      );
+    } catch (error) {
+      if (error instanceof Error && error.name === "AbortError") return;
+      toast.error(
+        error instanceof Error
+          ? error.message
+          : "Não foi possível compartilhar o recibo."
+      );
+    }
+  };
+
+  const printReceipt = (
+    receipt: NonNullable<typeof receiptHistory.data>[number]
+  ) => {
+    try {
+      const result = printSalaryReceiptPdf(receiptPdfInput(receipt));
+      toast.message(
+        result === "opened"
+          ? "Recibo aberto para impressão."
+          : "O PDF foi baixado para você imprimir pelo aparelho."
+      );
+    } catch (error) {
+      toast.error(
+        error instanceof Error
+          ? error.message
+          : "Não foi possível abrir o recibo para impressão."
+      );
+    }
+  };
+
   const uploadReceiptPdf = async (
     receiptId: number,
     kind: "generated" | "signed",
@@ -4805,19 +4865,9 @@ function EmployeesPage() {
       });
       receiptIdForRecovery = receipt.id;
       setHistoryEmployeeId(selectedEmployee.id);
-      const { doc, filename } = createSalaryReceiptPdf({
-        id: receipt.id,
-        paymentDate: receipt.paymentDate,
-        amountCents: receipt.amountCents,
-        baseAmountCents: receipt.baseAmountCents,
-        commissionCents: receipt.commissionCents,
-        deductionsCents: receipt.deductionsCents,
-        deductionsDescription: receipt.deductionsDescription,
-        employeeName: receipt.employeeNameSnapshot,
-        employeeCpf: receipt.employeeCpfSnapshot,
-        employeeAddress: receipt.employeeAddressSnapshot,
-        employer: receipt.employer,
-      });
+      const { doc, filename } = createSalaryReceiptPdf(
+        receiptPdfInput(receipt)
+      );
       const pdf = doc.output("blob");
       if (pdf.size === 0)
         throw new Error("O gerador não retornou um PDF válido.");
@@ -4828,16 +4878,8 @@ function EmployeesPage() {
       setReceiptDeductionsDescription("");
       if (historyEmployeeId === selectedEmployee.id)
         await receiptHistory.refetch();
-      let downloadFailed = false;
-      try {
-        doc.save(filename);
-      } catch {
-        downloadFailed = true;
-      }
       toast.success(
-        downloadFailed
-          ? "PDF arquivado. Baixe pelo botão PDF original no histórico."
-          : "Recibo gerado e arquivado. Envie o PDF ao funcionário para assinatura."
+        "Recibo gerado e arquivado. Use Compartilhar no WhatsApp ou Imprimir no histórico."
       );
     } catch (error) {
       const detail =
@@ -4882,32 +4924,17 @@ function EmployeesPage() {
     receipt: NonNullable<typeof receiptHistory.data>[number]
   ) => {
     try {
-      const { doc, filename } = createSalaryReceiptPdf({
-        id: receipt.id,
-        paymentDate: receipt.paymentDate,
-        amountCents: receipt.amountCents,
-        baseAmountCents: receipt.baseAmountCents,
-        commissionCents: receipt.commissionCents,
-        deductionsCents: receipt.deductionsCents,
-        deductionsDescription: receipt.deductionsDescription,
-        employeeName: receipt.employeeNameSnapshot,
-        employeeCpf: receipt.employeeCpfSnapshot,
-        employeeAddress: receipt.employeeAddressSnapshot,
-        employer: receipt.employer,
-      });
+      const { doc, filename } = createSalaryReceiptPdf(
+        receiptPdfInput(receipt)
+      );
       const pdf = doc.output("blob");
       if (pdf.size === 0)
         throw new Error("O gerador não retornou um PDF válido.");
       await uploadReceiptPdf(receipt.id, "generated", pdf, filename);
-      try {
-        doc.save(filename);
-      } catch {
-        toast.message(
-          "PDF arquivado. Baixe pelo botão PDF original no histórico."
-        );
-      }
       await receiptHistory.refetch();
-      toast.success("PDF original armazenado e baixado.");
+      toast.success(
+        "PDF original armazenado. Use Compartilhar no WhatsApp ou Imprimir no histórico."
+      );
     } catch (error) {
       toast.error(
         error instanceof Error ? error.message : "Não foi possível gerar o PDF."
@@ -5020,8 +5047,9 @@ function EmployeesPage() {
             <span className="eyebrow">RECIBO SALARIAL</span>
             <h2>Gerar PDF para assinatura</h2>
             <p>
-              Baixe e envie ao funcionário. Ele assina no Gov.br e você anexa o
-              PDF assinado aqui.
+              Gere e arquive o recibo. Depois, compartilhe pelo WhatsApp ou
+              imprima; o funcionário assina no Gov.br e você anexa o PDF
+              assinado aqui.
             </p>
           </div>
         </div>
@@ -5115,7 +5143,7 @@ function EmployeesPage() {
             disabled={isIssuing || !employees.length}
           >
             <FileCheck2 size={16} />
-            {isIssuing ? "Gerando e armazenando…" : "Gerar e baixar PDF"}
+            {isIssuing ? "Gerando e armazenando…" : "Gerar e arquivar PDF"}
           </Button>
         </form>
         {selectedEmployee &&
@@ -5267,6 +5295,24 @@ function EmployeesPage() {
                     )}
                   </div>
                   <div className="salary-history-actions">
+                    {receipt.generatedFileKey && (
+                      <button
+                        type="button"
+                        className="table-action"
+                        onClick={() => void shareReceipt(receipt)}
+                      >
+                        <Share2 size={14} /> Compartilhar no WhatsApp
+                      </button>
+                    )}
+                    {receipt.generatedFileKey && (
+                      <button
+                        type="button"
+                        className="table-action"
+                        onClick={() => printReceipt(receipt)}
+                      >
+                        <Printer size={14} /> Imprimir
+                      </button>
+                    )}
                     {receipt.generatedFileKey && (
                       <a
                         className="table-action"

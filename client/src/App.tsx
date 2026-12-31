@@ -10,8 +10,10 @@ import AuthPage from "./pages/AuthPage";
 import Home from "./pages/Home";
 import { ThemeProvider } from "./contexts/ThemeContext";
 import ErrorBoundary from "./components/ErrorBoundary";
+import { useResponsiveTables } from "./hooks/useResponsiveTables";
 
 function AppRouter() {
+  useResponsiveTables();
   const auth = useAuth();
   const setup = trpc.auth.status.useQuery(undefined, { retry: false });
   const [location, navigate] = useLocation();

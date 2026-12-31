@@ -4,8 +4,10 @@ import { httpBatchLink } from "@trpc/client";
 import { createRoot } from "react-dom/client";
 import superjson from "superjson";
 import App from "./App";
+import "@fontsource-variable/inter";
 import "./index.css";
 import "./redesign.css";
+import "./theme-v2.css";
 
 const queryClient = new QueryClient({
   defaultOptions: { queries: { staleTime: 15_000, retry: 1 } },

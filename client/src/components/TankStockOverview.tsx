@@ -36,7 +36,7 @@ export default function TankStockOverview() {
       <div className="tank-overview-heading">
         <div>
           <span className="eyebrow">POSIÇÃO OPERACIONAL</span>
-          <h2 id="tank-overview-title">ESTOQUE DOS TANQUES</h2>
+          <h2 id="tank-overview-title">Estoque dos tanques</h2>
           <p>
             Estoque teórico atualizado e projeções baseadas em fechamentos
             reais.

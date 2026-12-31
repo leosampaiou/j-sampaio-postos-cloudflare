@@ -596,7 +596,7 @@ export default function Home({
     <div className="app-shell redesign-shell">
       <aside className={`sidebar ${mobileOpen ? "mobile-open" : ""}`}>
         <div className="sidebar-brand">
-          <img src="/logo-jsampaio.png" alt="J Sampaio Postos" />
+          <img src="/logo-jsampaio-640.png" alt="J Sampaio Postos" />
           <button
             className="icon-button sidebar-close"
             onClick={() => setMobileOpen(false)}
@@ -669,6 +669,11 @@ export default function Home({
           >
             <Menu size={20} />
           </button>
+          <img
+            className="topbar-mobile-logo"
+            src="/logo-jsampaio-256.png"
+            alt="J Sampaio Postos"
+          />
           <div className="breadcrumb">
             <span>J Sampaio Postos</span>
             <ChevronRight size={14} />

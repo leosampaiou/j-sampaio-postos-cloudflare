@@ -196,6 +196,10 @@ export const salaryReceipts = pgTable(
       length: 500,
     }).notNull(),
     amountCents: integer("amountCents").notNull(),
+    baseAmountCents: integer("baseAmountCents").default(0).notNull(),
+    commissionCents: integer("commissionCents").default(0).notNull(),
+    deductionsCents: integer("deductionsCents").default(0).notNull(),
+    deductionsDescription: varchar("deductionsDescription", { length: 500 }),
     paymentDate: date("paymentDate", { mode: "string" }).notNull(),
     generatedFileKey: varchar("generatedFileKey", { length: 420 }),
     signedFileKey: varchar("signedFileKey", { length: 420 }),
@@ -209,6 +213,10 @@ export const salaryReceipts = pgTable(
   },
   t => [
     check("salary_receipt_amount_positive", sql`${t.amountCents} > 0`),
+    check(
+      "salary_receipt_breakdown_nonnegative",
+      sql`${t.baseAmountCents} >= 0 AND ${t.commissionCents} >= 0 AND ${t.deductionsCents} >= 0`
+    ),
     index("salary_receipts_unit_employee_date_idx").on(
       t.unitId,
       t.employeeId,

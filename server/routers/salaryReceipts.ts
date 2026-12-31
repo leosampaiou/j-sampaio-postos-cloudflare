@@ -4,6 +4,10 @@ import { z } from "zod";
 import { isValidCalendarDate } from "../../shared/businessDate";
 import { isValidCpf } from "../../shared/cpf";
 import {
+  calculateSalaryReceiptAmounts,
+  MAX_SALARY_RECEIPT_AMOUNT_CENTS,
+} from "../../shared/salaryReceipt";
+import {
   auditEvents,
   employees,
   salaryReceipts,
@@ -12,7 +16,6 @@ import {
 import { managerProcedure, router } from "../_core/trpc";
 
 const positiveId = z.number().int().positive();
-const maxAmountCents = 2_147_483_647;
 const paymentDateSchema = z
   .string()
   .refine(isValidCalendarDate, "Informe uma data válida.");
@@ -27,11 +30,63 @@ export const salaryReceiptsRouter = router({
     .input(
       z.object({
         employeeId: positiveId,
-        amountCents: z.number().int().positive().max(maxAmountCents),
+        baseAmountCents: z
+          .number()
+          .int()
+          .positive()
+          .max(MAX_SALARY_RECEIPT_AMOUNT_CENTS)
+          .optional(),
+        commissionCents: z
+          .number()
+          .int()
+          .min(0)
+          .max(MAX_SALARY_RECEIPT_AMOUNT_CENTS)
+          .default(0),
+        deductionsCents: z
+          .number()
+          .int()
+          .min(0)
+          .max(MAX_SALARY_RECEIPT_AMOUNT_CENTS)
+          .default(0),
+        deductionsDescription: z.string().trim().max(500).optional(),
+        // Compatibilidade com a versão anterior do formulário.
+        amountCents: z
+          .number()
+          .int()
+          .positive()
+          .max(MAX_SALARY_RECEIPT_AMOUNT_CENTS)
+          .optional(),
         paymentDate: paymentDateSchema,
       })
     )
     .mutation(async ({ input, ctx }) => {
+      const baseAmountCents = input.baseAmountCents ?? input.amountCents;
+      if (baseAmountCents === undefined)
+        throw new TRPCError({
+          code: "BAD_REQUEST",
+          message: "Informe o salário-base do recibo.",
+        });
+      if (input.deductionsCents > 0 && !input.deductionsDescription)
+        throw new TRPCError({
+          code: "BAD_REQUEST",
+          message: "Descreva o motivo dos descontos ou ajustes.",
+        });
+      let amounts;
+      try {
+        amounts = calculateSalaryReceiptAmounts(
+          baseAmountCents,
+          input.commissionCents,
+          input.deductionsCents
+        );
+      } catch (error) {
+        throw new TRPCError({
+          code: "BAD_REQUEST",
+          message:
+            error instanceof Error
+              ? error.message
+              : "Confira os valores do recibo.",
+        });
+      }
       const [employee] = await ctx.db
         .select()
         .from(employees)
@@ -84,7 +139,11 @@ export const salaryReceiptsRouter = router({
             employeeNameSnapshot: employee.fullName,
             employeeCpfSnapshot: employeeCpf,
             employeeAddressSnapshot: employeeAddress,
-            amountCents: input.amountCents,
+            amountCents: amounts.amountCents,
+            baseAmountCents: amounts.baseAmountCents,
+            commissionCents: amounts.commissionCents,
+            deductionsCents: amounts.deductionsCents,
+            deductionsDescription: input.deductionsDescription || null,
             paymentDate: input.paymentDate,
             createdBy: ctx.user.id,
           })

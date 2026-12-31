@@ -8,6 +8,7 @@ import {
 } from "@shared/businessDate";
 import { parseCurrencyCents } from "@shared/currency";
 import { formatCpf, normalizeCpf } from "@shared/cpf";
+import { calculateSalaryReceiptAmounts } from "@shared/salaryReceipt";
 import { buildSalesGoalTrend } from "@shared/productSales";
 import { calculateClosureDifferenceCents } from "@shared/closureFinancials";
 import { parseReadingMilli } from "@shared/closureReadings";
@@ -312,11 +313,9 @@ const isNavigationEntryActive = (
   isNavGroup(entry)
     ? entry.items.some(child => isNavigationEntryActive(child, location))
     : isNavHrefActive(entry.href, location);
-const activeGroupIds = (
-  entry: NavigationEntry,
-  location: string
-): string[] => {
-  if (!isNavGroup(entry) || !isNavigationEntryActive(entry, location)) return [];
+const activeGroupIds = (entry: NavigationEntry, location: string): string[] => {
+  if (!isNavGroup(entry) || !isNavigationEntryActive(entry, location))
+    return [];
   return [
     entry.id,
     ...entry.items.flatMap(child => activeGroupIds(child, location)),
@@ -352,7 +351,9 @@ export default function Home({
   const [location, setLocation] = useLocation();
   const [mobileOpen, setMobileOpen] = useState(false);
   const [moreOpen, setMoreOpen] = useState(false);
-  const [expandedNavGroups, setExpandedNavGroups] = useState<Record<string, boolean>>({
+  const [expandedNavGroups, setExpandedNavGroups] = useState<
+    Record<string, boolean>
+  >({
     routine: true,
   });
   const [online, setOnline] = useState(navigator.onLine);
@@ -547,10 +548,10 @@ export default function Home({
       : location === "/produtos"
         ? "Produtos e comissões"
         : location.startsWith("/fechamento/editar")
-      ? "Editar fechamento"
-      : location.startsWith("/fechamento")
-        ? "Novo fechamento"
-        : "Visão geral");
+          ? "Editar fechamento"
+          : location.startsWith("/fechamento")
+            ? "Novo fechamento"
+            : "Visão geral");
   const editMatch = location.match(/^\/fechamento\/editar\/(\d+)$/);
   let content: React.ReactNode;
   if (location === "/registrar-venda")
@@ -559,7 +560,8 @@ export default function Home({
     content = <ProductCatalogPage />;
   else if (location === "/produtos" && user.role !== "frentista")
     content = <ProductSalesPage user={user} management />;
-  else if (location === "/fechamento/novo") content = <ClosureForm user={user} />;
+  else if (location === "/fechamento/novo")
+    content = <ClosureForm user={user} />;
   else if (editMatch)
     content = <ClosureForm user={user} closureId={Number(editMatch[1])} />;
   else if (location === "/historico") content = <HistoryPage user={user} />;
@@ -734,9 +736,13 @@ export default function Home({
                   <Link
                     key={item.href}
                     href={item.href}
-                    className={isNavHrefActive(item.href, location) ? "active" : ""}
+                    className={
+                      isNavHrefActive(item.href, location) ? "active" : ""
+                    }
                     role="menuitem"
-                    aria-current={isNavHrefActive(item.href, location) ? "page" : undefined}
+                    aria-current={
+                      isNavHrefActive(item.href, location) ? "page" : undefined
+                    }
                     onClick={() => setMoreOpen(false)}
                   >
                     <Icon size={17} />
@@ -850,36 +856,71 @@ function FrontlineSalesDashboard() {
   };
 
   return (
-    <section className="frontline-sales-panel panel" aria-label="Minhas vendas e meta mensal">
+    <section
+      className="frontline-sales-panel panel"
+      aria-label="Minhas vendas e meta mensal"
+    >
       <div className="product-section-heading">
         <div>
-          <span className="eyebrow">MEU DESEMPENHO · {monthLabel.toLocaleUpperCase("pt-BR")}</span>
+          <span className="eyebrow">
+            MEU DESEMPENHO · {monthLabel.toLocaleUpperCase("pt-BR")}
+          </span>
           <h2>Minhas vendas de produtos</h2>
-          <p>Acompanhe suas vendas, comissões e o progresso da sua meta mensal.</p>
+          <p>
+            Acompanhe suas vendas, comissões e o progresso da sua meta mensal.
+          </p>
         </div>
         <ChartNoAxesCombined size={22} aria-hidden="true" />
       </div>
       {query.isLoading ? (
-        <div className="product-empty-state">Carregando seu resumo de vendas…</div>
+        <div className="product-empty-state">
+          Carregando seu resumo de vendas…
+        </div>
       ) : query.isError ? (
-        <QueryError message="Não foi possível carregar suas vendas e sua meta." retry={() => query.refetch()} />
+        <QueryError
+          message="Não foi possível carregar suas vendas e sua meta."
+          retry={() => query.refetch()}
+        />
       ) : summary ? (
         <>
           {!summary.employeeLinked && (
             <div className="inline-alert" role="status">
-              Sua conta ainda não está vinculada a um funcionário ativo. Peça ao gerente para conferir o cadastro.
+              Sua conta ainda não está vinculada a um funcionário ativo. Peça ao
+              gerente para conferir o cadastro.
             </div>
           )}
           <div className="stats-grid frontline-sales-stats">
-            <StatCard icon={ShoppingCart} label="Vendas no mês" value={brl(summary.salesCents)} tone="blue" sub={`${summary.salesCount} ${summary.salesCount === 1 ? "venda" : "vendas"}`} />
-            <StatCard icon={Wallet} label="Minha comissão" value={brl(summary.commissionCents)} tone="green" sub="Comissões registradas nas vendas" />
-            <StatCard icon={Package} label="Unidades vendidas" value={summary.units.toLocaleString("pt-BR")} tone="yellow" sub="Produtos vendidos neste mês" />
+            <StatCard
+              icon={ShoppingCart}
+              label="Vendas no mês"
+              value={brl(summary.salesCents)}
+              tone="blue"
+              sub={`${summary.salesCount} ${summary.salesCount === 1 ? "venda" : "vendas"}`}
+            />
+            <StatCard
+              icon={Wallet}
+              label="Minha comissão"
+              value={brl(summary.commissionCents)}
+              tone="green"
+              sub="Comissões registradas nas vendas"
+            />
+            <StatCard
+              icon={Package}
+              label="Unidades vendidas"
+              value={summary.units.toLocaleString("pt-BR")}
+              tone="yellow"
+              sub="Produtos vendidos neste mês"
+            />
           </div>
           <div className="frontline-goal-card">
             <div className="frontline-goal-heading">
               <div>
                 <span className="eyebrow">META DO MÊS</span>
-                <h3>{summary.targetCents > 0 ? brl(summary.targetCents) : "Meta ainda não definida"}</h3>
+                <h3>
+                  {summary.targetCents > 0
+                    ? brl(summary.targetCents)
+                    : "Meta ainda não definida"}
+                </h3>
               </div>
               <Target size={22} aria-hidden="true" />
             </div>
@@ -896,52 +937,141 @@ function FrontlineSalesDashboard() {
                   <span style={{ width: `${progress}%` }} />
                 </div>
                 <div className="frontline-goal-details">
-                  <span>{Math.round(progress)}% alcançado · {brl(summary.salesCents)} vendidos</span>
-                  <strong>{summary.remainingCents > 0 ? `Faltam ${brl(summary.remainingCents)}` : "Meta atingida"}</strong>
+                  <span>
+                    {Math.round(progress)}% alcançado ·{" "}
+                    {brl(summary.salesCents)} vendidos
+                  </span>
+                  <strong>
+                    {summary.remainingCents > 0
+                      ? `Faltam ${brl(summary.remainingCents)}`
+                      : "Meta atingida"}
+                  </strong>
                 </div>
                 {summary.remainingCents > 0 && summary.daysRemaining > 0 && (
                   <p className="frontline-goal-daily">
-                    Para alcançar a meta, faltam em média <strong>{brl(summary.dailyRequiredCents)} por dia</strong> nos {summary.daysRemaining} {summary.daysRemaining === 1 ? "dia restante" : "dias restantes"}, contando hoje.
+                    Para alcançar a meta, faltam em média{" "}
+                    <strong>{brl(summary.dailyRequiredCents)} por dia</strong>{" "}
+                    nos {summary.daysRemaining}{" "}
+                    {summary.daysRemaining === 1
+                      ? "dia restante"
+                      : "dias restantes"}
+                    , contando hoje.
                   </p>
                 )}
               </>
             ) : (
-              <p className="frontline-goal-daily">O gerente ou administrador ainda não definiu sua meta para este mês.</p>
+              <p className="frontline-goal-daily">
+                O gerente ou administrador ainda não definiu sua meta para este
+                mês.
+              </p>
             )}
           </div>
           {summary.employeeLinked && salesChart.length > 0 && (
-            <section className="frontline-sales-chart" aria-label="Gráfico das vendas acumuladas no mês">
+            <section
+              className="frontline-sales-chart"
+              aria-label="Gráfico das vendas acumuladas no mês"
+            >
               <div className="frontline-chart-heading">
                 <div>
                   <span className="eyebrow">EVOLUÇÃO NO MÊS</span>
                   <h3>Vendas acumuladas</h3>
-                  <p>Compare seu resultado com o ritmo necessário para a meta.</p>
+                  <p>
+                    Compare seu resultado com o ritmo necessário para a meta.
+                  </p>
                 </div>
-                <div className="frontline-chart-legend" aria-label="Legenda do gráfico">
-                  <span><i className="legend-dot actual" />Vendas</span>
-                  {summary.targetCents > 0 && <span><i className="legend-dot expected" />Ritmo da meta</span>}
+                <div
+                  className="frontline-chart-legend"
+                  aria-label="Legenda do gráfico"
+                >
+                  <span>
+                    <i className="legend-dot actual" />
+                    Vendas
+                  </span>
+                  {summary.targetCents > 0 && (
+                    <span>
+                      <i className="legend-dot expected" />
+                      Ritmo da meta
+                    </span>
+                  )}
                 </div>
               </div>
               <div className="frontline-chart-wrap">
                 <ResponsiveContainer width="100%" height="100%">
-                  <AreaChart data={salesChart} margin={{ top: 12, right: 10, left: 2, bottom: 0 }}>
+                  <AreaChart
+                    data={salesChart}
+                    margin={{ top: 12, right: 10, left: 2, bottom: 0 }}
+                  >
                     <defs>
-                      <linearGradient id="frontlineSalesFill" x1="0" y1="0" x2="0" y2="1">
-                        <stop offset="5%" stopColor="#2e6b9b" stopOpacity={0.22} />
-                        <stop offset="95%" stopColor="#2e6b9b" stopOpacity={0.01} />
+                      <linearGradient
+                        id="frontlineSalesFill"
+                        x1="0"
+                        y1="0"
+                        x2="0"
+                        y2="1"
+                      >
+                        <stop
+                          offset="5%"
+                          stopColor="#2e6b9b"
+                          stopOpacity={0.22}
+                        />
+                        <stop
+                          offset="95%"
+                          stopColor="#2e6b9b"
+                          stopOpacity={0.01}
+                        />
                       </linearGradient>
                     </defs>
-                    <CartesianGrid strokeDasharray="3 4" vertical={false} stroke="#e9eef4" />
-                    <XAxis dataKey="day" axisLine={false} tickLine={false} tick={{ fontSize: 11, fill: "#78869a" }} tickFormatter={value => `${value}`} />
-                    <YAxis axisLine={false} tickLine={false} tick={{ fontSize: 10, fill: "#78869a" }} tickFormatter={value => chartMoney(Number(value))} width={64} />
-                    <Tooltip
-                      formatter={(value: number, name: string) => [brl(Number(value)), name]}
-                      labelFormatter={value => `Dia ${value}`}
-                      contentStyle={{ borderRadius: 12, border: "1px solid #e4eaf1", boxShadow: "0 8px 22px #20334c16" }}
+                    <CartesianGrid
+                      strokeDasharray="3 4"
+                      vertical={false}
+                      stroke="#e9eef4"
                     />
-                    <Area type="monotone" dataKey="cumulativeSalesCents" name="Vendas acumuladas" stroke="#2e6b9b" strokeWidth={3} fill="url(#frontlineSalesFill)" activeDot={{ r: 5 }} />
+                    <XAxis
+                      dataKey="day"
+                      axisLine={false}
+                      tickLine={false}
+                      tick={{ fontSize: 11, fill: "#78869a" }}
+                      tickFormatter={value => `${value}`}
+                    />
+                    <YAxis
+                      axisLine={false}
+                      tickLine={false}
+                      tick={{ fontSize: 10, fill: "#78869a" }}
+                      tickFormatter={value => chartMoney(Number(value))}
+                      width={64}
+                    />
+                    <Tooltip
+                      formatter={(value: number, name: string) => [
+                        brl(Number(value)),
+                        name,
+                      ]}
+                      labelFormatter={value => `Dia ${value}`}
+                      contentStyle={{
+                        borderRadius: 12,
+                        border: "1px solid #e4eaf1",
+                        boxShadow: "0 8px 22px #20334c16",
+                      }}
+                    />
+                    <Area
+                      type="monotone"
+                      dataKey="cumulativeSalesCents"
+                      name="Vendas acumuladas"
+                      stroke="#2e6b9b"
+                      strokeWidth={3}
+                      fill="url(#frontlineSalesFill)"
+                      activeDot={{ r: 5 }}
+                    />
                     {summary.targetCents > 0 && (
-                      <Line type="monotone" dataKey="expectedSalesCents" name="Ritmo esperado" stroke="#d49c1f" strokeWidth={2} strokeDasharray="6 5" dot={false} connectNulls />
+                      <Line
+                        type="monotone"
+                        dataKey="expectedSalesCents"
+                        name="Ritmo esperado"
+                        stroke="#d49c1f"
+                        strokeWidth={2}
+                        strokeDasharray="6 5"
+                        dot={false}
+                        connectNulls
+                      />
                     )}
                   </AreaChart>
                 </ResponsiveContainer>
@@ -2301,7 +2431,11 @@ function ClosureForm({ user, closureId }: { user: User; closureId?: number }) {
                       <th>Bico / combustível</th>
                       <th>Leitura inicial</th>
                       <th>Leitura final</th>
-                      <th>{user.role === "frentista" ? "Litros vendidos" : "Litros medidos"}</th>
+                      <th>
+                        {user.role === "frentista"
+                          ? "Litros vendidos"
+                          : "Litros medidos"}
+                      </th>
                       {canRecordNonSale && <th>Não vendidos</th>}
                       {canRecordNonSale && <th>Litros faturados</th>}
                       <th>Preço/L</th>
@@ -2368,7 +2502,14 @@ function ClosureForm({ user, closureId }: { user: User; closureId?: number }) {
                               aria-label={`Leitura final ${p.number}`}
                             />
                           </td>
-                          <td data-label={canRecordNonSale ? "Litros medidos" : "Litros vendidos"} className="tabular">
+                          <td
+                            data-label={
+                              canRecordNonSale
+                                ? "Litros medidos"
+                                : "Litros vendidos"
+                            }
+                            className="tabular"
+                          >
                             {calc.liters === null ? "—" : liters(calc.liters)}
                           </td>
                           {canRecordNonSale && (
@@ -2378,7 +2519,11 @@ function ClosureForm({ user, closureId }: { user: User; closureId?: number }) {
                                 value={v.nonSaleLiters ?? ""}
                                 placeholder="0,000"
                                 onChange={event =>
-                                  handleNonSale(p.id, "nonSaleLiters", event.target.value)
+                                  handleNonSale(
+                                    p.id,
+                                    "nonSaleLiters",
+                                    event.target.value
+                                  )
                                 }
                                 aria-label={`Litros não vendidos no bico ${p.number}`}
                               />
@@ -2387,14 +2532,21 @@ function ClosureForm({ user, closureId }: { user: User; closureId?: number }) {
                                 placeholder="Motivo, se houver"
                                 maxLength={1000}
                                 onChange={event =>
-                                  handleNonSale(p.id, "nonSaleReason", event.target.value)
+                                  handleNonSale(
+                                    p.id,
+                                    "nonSaleReason",
+                                    event.target.value
+                                  )
                                 }
                                 aria-label={`Motivo dos litros não vendidos no bico ${p.number}`}
                               />
                             </td>
                           )}
                           {canRecordNonSale && (
-                            <td data-label="Litros faturados" className="tabular">
+                            <td
+                              data-label="Litros faturados"
+                              className="tabular"
+                            >
                               {calc.billableLiters === null
                                 ? "—"
                                 : liters(calc.billableLiters)}
@@ -2527,7 +2679,9 @@ function ClosureForm({ user, closureId }: { user: User; closureId?: number }) {
                     value={notesReceiptsValue}
                     placeholder="0,00"
                     aria-describedby="notes-receipts-help"
-                    onChange={event => setNotesReceiptsValue(event.target.value)}
+                    onChange={event =>
+                      setNotesReceiptsValue(event.target.value)
+                    }
                   />
                 </div>
                 <small id="notes-receipts-help">
@@ -2544,7 +2698,8 @@ function ClosureForm({ user, closureId }: { user: User; closureId?: number }) {
                   notesReceiptsCents !== null &&
                   notesReceiptsCents > receivedCents && (
                     <small className="text-danger" role="alert">
-                      Esse valor não pode superar o total dos meios de pagamento.
+                      Esse valor não pode superar o total dos meios de
+                      pagamento.
                     </small>
                   )}
               </div>
@@ -2813,7 +2968,9 @@ function ClosureForm({ user, closureId }: { user: User; closureId?: number }) {
               <div className="product-slot-lines">
                 {productSlot.data?.items.map(({ item }, index) => (
                   <div key={`${item.id}-${index}`}>
-                    <span>{item.nameSnapshot} × {item.quantity}</span>
+                    <span>
+                      {item.nameSnapshot} × {item.quantity}
+                    </span>
                     <strong>{brl(item.totalCents)}</strong>
                   </div>
                 ))}
@@ -2826,7 +2983,9 @@ function ClosureForm({ user, closureId }: { user: User; closureId?: number }) {
               <div className="summary-value summary-expected-total">
                 <span>Total esperado</span>
                 <strong>
-                  {readingsComplete && !productSlot.isLoading && !productSlot.isError
+                  {readingsComplete &&
+                  !productSlot.isLoading &&
+                  !productSlot.isError
                     ? brl(salesCents + productSalesCents)
                     : "Valores pendentes"}
                 </strong>
@@ -2988,10 +3147,7 @@ function ClosureTable({
                   >
                     {brl(row.salesCents ?? 0)}
                   </td>
-                  <td
-                    data-label="Vendas de produtos"
-                    className="tabular"
-                  >
+                  <td data-label="Vendas de produtos" className="tabular">
                     {brl(row.productSalesCents ?? 0)}
                   </td>
                   <td data-label="Recebido" className="tabular">
@@ -3118,7 +3274,9 @@ function HistoryPage({ user }: { user: User }) {
         utils.analytics.dashboard.invalidate(),
       ]);
       if (result.changed)
-        toast.success("Quantidade atualizada; estoque e totais do fechamento recalculados e auditados.");
+        toast.success(
+          "Quantidade atualizada; estoque e totais do fechamento recalculados e auditados."
+        );
     },
     onError: error => toast.error(error.message),
   });
@@ -3266,7 +3424,11 @@ function HistoryPage({ user }: { user: User }) {
           }
           confirmBusy={confirm.isPending}
           participantOptions={participantOptions.data ?? []}
-          onUpdateProductSale={user.role !== "frentista" ? input => updateProductQuantity.mutate(input) : undefined}
+          onUpdateProductSale={
+            user.role !== "frentista"
+              ? input => updateProductQuantity.mutate(input)
+              : undefined
+          }
           productQuantityBusy={updateProductQuantity.isPending}
           onReopen={
             user.role === "administrador"
@@ -3341,7 +3503,11 @@ function DetailModal({
       nonSaleReason: string;
     }>
   ) => void;
-  onUpdateProductSale?: (input: { itemId: number; quantity: number; reason: string }) => void;
+  onUpdateProductSale?: (input: {
+    itemId: number;
+    quantity: number;
+    reason: string;
+  }) => void;
   productQuantityBusy?: boolean;
   confirmBusy?: boolean;
   participantOptions?: ParticipantOption[];
@@ -3359,7 +3525,9 @@ function DetailModal({
   >(null);
   const [archiveReason, setArchiveReason] = useState("");
   const [archiveConfirmation, setArchiveConfirmation] = useState("");
-  const [productQuantityDrafts, setProductQuantityDrafts] = useState<Record<number, string>>({});
+  const [productQuantityDrafts, setProductQuantityDrafts] = useState<
+    Record<number, string>
+  >({});
   const [nonSaleDrafts, setNonSaleDrafts] = useState<
     Record<number, { liters: string; reason: string }>
   >({});
@@ -3579,78 +3747,86 @@ function DetailModal({
                             ? Math.max(0, measuredMilli - nonSaleMilli)
                             : null;
                         return (
-                        <tr key={nozzle.id}>
-                          <td>{nozzle.pumpNumber}</td>
-                          <td>
-                            <FuelTypeBadge fuelType={nozzle.fuelType} />
-                          </td>
-                          <td>{nozzle.initialReading}</td>
-                          <td>{nozzle.finalReading}</td>
-                          <td>{liters(Number(nozzle.liters))}</td>
-                          <td>
-                            {onConfirm && closure.status === "aguardando_conferencia" ? (
-                              <div className="non-sale-review-fields">
-                                <Input
-                                  inputMode="decimal"
-                                  value={nonSaleInput}
-                                  disabled={confirmBusy}
-                                  aria-label={`Litros não vendidos do bico ${nozzle.pumpNumber}`}
-                                  onChange={event =>
-                                    setNonSaleDrafts(current => ({
-                                      ...current,
-                                      [nozzle.pumpId]: {
-                                        liters: event.target.value,
-                                        reason:
-                                          current[nozzle.pumpId]?.reason ??
-                                          nozzle.nonSaleReason ??
-                                          "",
-                                      },
-                                    }))
-                                  }
-                                />
-                                <Input
-                                  value={nonSaleDrafts[nozzle.pumpId]?.reason ?? nozzle.nonSaleReason ?? ""}
-                                  placeholder="Motivo (mín. 5 caracteres)"
-                                  maxLength={1000}
-                                  disabled={confirmBusy}
-                                  aria-label={`Motivo dos litros não vendidos do bico ${nozzle.pumpNumber}`}
-                                  onChange={event =>
-                                    setNonSaleDrafts(current => ({
-                                      ...current,
-                                      [nozzle.pumpId]: {
-                                        liters:
-                                          current[nozzle.pumpId]?.liters ??
-                                          String(nozzle.nonSaleLiters ?? "0"),
-                                        reason: event.target.value,
-                                      },
-                                    }))
-                                  }
-                                />
-                              </div>
-                            ) : (
-                              <>
-                                {liters(Number(nozzle.nonSaleLiters ?? 0))}
-                                {nozzle.nonSaleReason && <small>{nozzle.nonSaleReason}</small>}
-                              </>
-                            )}
-                          </td>
-                          <td>
-                            {billedMilli === null
-                              ? "—"
-                              : liters(billedMilli / 1000)}
-                          </td>
-                          <td>{brl(nozzle.priceCents)}</td>
-                          <td>
-                            {billedMilli === null
-                              ? "—"
-                              : brl(
-                                  Math.round(
-                                    (billedMilli * Number(nozzle.priceCents)) /
-                                      1000
-                                  )
-                                )}
-                          </td>
-                        </tr>
+                          <tr key={nozzle.id}>
+                            <td>{nozzle.pumpNumber}</td>
+                            <td>
+                              <FuelTypeBadge fuelType={nozzle.fuelType} />
+                            </td>
+                            <td>{nozzle.initialReading}</td>
+                            <td>{nozzle.finalReading}</td>
+                            <td>{liters(Number(nozzle.liters))}</td>
+                            <td>
+                              {onConfirm &&
+                              closure.status === "aguardando_conferencia" ? (
+                                <div className="non-sale-review-fields">
+                                  <Input
+                                    inputMode="decimal"
+                                    value={nonSaleInput}
+                                    disabled={confirmBusy}
+                                    aria-label={`Litros não vendidos do bico ${nozzle.pumpNumber}`}
+                                    onChange={event =>
+                                      setNonSaleDrafts(current => ({
+                                        ...current,
+                                        [nozzle.pumpId]: {
+                                          liters: event.target.value,
+                                          reason:
+                                            current[nozzle.pumpId]?.reason ??
+                                            nozzle.nonSaleReason ??
+                                            "",
+                                        },
+                                      }))
+                                    }
+                                  />
+                                  <Input
+                                    value={
+                                      nonSaleDrafts[nozzle.pumpId]?.reason ??
+                                      nozzle.nonSaleReason ??
+                                      ""
+                                    }
+                                    placeholder="Motivo (mín. 5 caracteres)"
+                                    maxLength={1000}
+                                    disabled={confirmBusy}
+                                    aria-label={`Motivo dos litros não vendidos do bico ${nozzle.pumpNumber}`}
+                                    onChange={event =>
+                                      setNonSaleDrafts(current => ({
+                                        ...current,
+                                        [nozzle.pumpId]: {
+                                          liters:
+                                            current[nozzle.pumpId]?.liters ??
+                                            String(nozzle.nonSaleLiters ?? "0"),
+                                          reason: event.target.value,
+                                        },
+                                      }))
+                                    }
+                                  />
+                                </div>
+                              ) : (
+                                <>
+                                  {liters(Number(nozzle.nonSaleLiters ?? 0))}
+                                  {nozzle.nonSaleReason && (
+                                    <small>{nozzle.nonSaleReason}</small>
+                                  )}
+                                </>
+                              )}
+                            </td>
+                            <td>
+                              {billedMilli === null
+                                ? "—"
+                                : liters(billedMilli / 1000)}
+                            </td>
+                            <td>{brl(nozzle.priceCents)}</td>
+                            <td>
+                              {billedMilli === null
+                                ? "—"
+                                : brl(
+                                    Math.round(
+                                      (billedMilli *
+                                        Number(nozzle.priceCents)) /
+                                        1000
+                                    )
+                                  )}
+                            </td>
+                          </tr>
                         );
                       })}
                     </tbody>
@@ -3663,11 +3839,17 @@ function DetailModal({
                   </div>
                   {canEditProductQuantities && (
                     <p className="product-detail-review-note">
-                      Confira as quantidades. Ajustes recalculam valores e estoque e ficam registrados na auditoria.
+                      Confira as quantidades. Ajustes recalculam valores e
+                      estoque e ficam registrados na auditoria.
                     </p>
                   )}
                   {closure.productSales?.length ? (
-                    <div className="table-scroll" role="region" aria-label="Itens vendidos no turno" tabIndex={0}>
+                    <div
+                      className="table-scroll"
+                      role="region"
+                      aria-label="Itens vendidos no turno"
+                      tabIndex={0}
+                    >
                       <table className="data-table">
                         <thead>
                           <tr>
@@ -3681,68 +3863,114 @@ function DetailModal({
                           </tr>
                         </thead>
                         <tbody>
-                          {closure.productSales.map((entry: any, index: number) => {
-                            const canEditEntry = canEditProductQuantities && !entry.canceledAt;
-                            const quantityText = productQuantityDrafts[entry.item.id] ?? String(entry.item.quantity);
-                            const quantity = Number(quantityText);
-                            return (
-                              <tr key={`${entry.id}-${entry.item.id}-${index}`} className={entry.canceledAt ? "product-sale-canceled" : ""}>
-                                <td>{entry.item.nameSnapshot}{entry.canceledAt && <small>Venda cancelada</small>}</td>
-                                <td>{entry.item.barcodeSnapshot}</td>
-                                <td>
-                                  {canEditEntry ? (
-                                    <Input
-                                      className="product-quantity-edit"
-                                      type="number"
-                                      inputMode="numeric"
-                                      min="1"
-                                      max="10000"
-                                      step="1"
-                                      value={quantityText}
-                                      aria-label={`Quantidade vendida de ${entry.item.nameSnapshot}`}
-                                      disabled={productQuantityBusy}
-                                      onChange={event => setProductQuantityDrafts(current => ({ ...current, [entry.item.id]: event.target.value }))}
-                                    />
-                                  ) : entry.item.quantity}
-                                </td>
-                                <td>{brl(entry.item.unitPriceCents)}</td>
-                                <td>{brl(entry.item.totalCents)}</td>
-                                <td>{entry.sellerName ?? "—"}</td>
-                                {canEditProductQuantities && (
+                          {closure.productSales.map(
+                            (entry: any, index: number) => {
+                              const canEditEntry =
+                                canEditProductQuantities && !entry.canceledAt;
+                              const quantityText =
+                                productQuantityDrafts[entry.item.id] ??
+                                String(entry.item.quantity);
+                              const quantity = Number(quantityText);
+                              return (
+                                <tr
+                                  key={`${entry.id}-${entry.item.id}-${index}`}
+                                  className={
+                                    entry.canceledAt
+                                      ? "product-sale-canceled"
+                                      : ""
+                                  }
+                                >
                                   <td>
-                                    {canEditEntry && (
-                                      <Button
-                                        type="button"
-                                        size="sm"
-                                        variant="outline"
-                                        disabled={productQuantityBusy || !Number.isSafeInteger(quantity) || quantity < 1 || quantity > 10_000 || quantity === entry.item.quantity}
-                                        onClick={() => {
-                                          if (!Number.isSafeInteger(quantity) || quantity < 1 || quantity > 10_000) {
-                                            toast.error("Informe uma quantidade inteira entre 1 e 10.000.");
-                                            return;
-                                          }
-                                          const reason = window.prompt(`Motivo obrigatório para corrigir a quantidade de ${entry.item.nameSnapshot} (mínimo 5 caracteres):`);
-                                          if (reason === null) return;
-                                          if (reason.trim().length < 5) {
-                                            toast.error("O motivo deve ter pelo menos 5 caracteres.");
-                                            return;
-                                          }
-                                          onUpdateProductSale?.({ itemId: entry.item.id, quantity, reason: reason.trim() });
-                                        }}
-                                      >
-                                        Salvar
-                                      </Button>
+                                    {entry.item.nameSnapshot}
+                                    {entry.canceledAt && (
+                                      <small>Venda cancelada</small>
                                     )}
                                   </td>
-                                )}
-                              </tr>
-                            );
-                          })}
+                                  <td>{entry.item.barcodeSnapshot}</td>
+                                  <td>
+                                    {canEditEntry ? (
+                                      <Input
+                                        className="product-quantity-edit"
+                                        type="number"
+                                        inputMode="numeric"
+                                        min="1"
+                                        max="10000"
+                                        step="1"
+                                        value={quantityText}
+                                        aria-label={`Quantidade vendida de ${entry.item.nameSnapshot}`}
+                                        disabled={productQuantityBusy}
+                                        onChange={event =>
+                                          setProductQuantityDrafts(current => ({
+                                            ...current,
+                                            [entry.item.id]: event.target.value,
+                                          }))
+                                        }
+                                      />
+                                    ) : (
+                                      entry.item.quantity
+                                    )}
+                                  </td>
+                                  <td>{brl(entry.item.unitPriceCents)}</td>
+                                  <td>{brl(entry.item.totalCents)}</td>
+                                  <td>{entry.sellerName ?? "—"}</td>
+                                  {canEditProductQuantities && (
+                                    <td>
+                                      {canEditEntry && (
+                                        <Button
+                                          type="button"
+                                          size="sm"
+                                          variant="outline"
+                                          disabled={
+                                            productQuantityBusy ||
+                                            !Number.isSafeInteger(quantity) ||
+                                            quantity < 1 ||
+                                            quantity > 10_000 ||
+                                            quantity === entry.item.quantity
+                                          }
+                                          onClick={() => {
+                                            if (
+                                              !Number.isSafeInteger(quantity) ||
+                                              quantity < 1 ||
+                                              quantity > 10_000
+                                            ) {
+                                              toast.error(
+                                                "Informe uma quantidade inteira entre 1 e 10.000."
+                                              );
+                                              return;
+                                            }
+                                            const reason = window.prompt(
+                                              `Motivo obrigatório para corrigir a quantidade de ${entry.item.nameSnapshot} (mínimo 5 caracteres):`
+                                            );
+                                            if (reason === null) return;
+                                            if (reason.trim().length < 5) {
+                                              toast.error(
+                                                "O motivo deve ter pelo menos 5 caracteres."
+                                              );
+                                              return;
+                                            }
+                                            onUpdateProductSale?.({
+                                              itemId: entry.item.id,
+                                              quantity,
+                                              reason: reason.trim(),
+                                            });
+                                          }}
+                                        >
+                                          Salvar
+                                        </Button>
+                                      )}
+                                    </td>
+                                  )}
+                                </tr>
+                              );
+                            }
+                          )}
                         </tbody>
                       </table>
                     </div>
                   ) : (
-                    <p className="product-detail-empty">Nenhuma venda de produto neste fechamento.</p>
+                    <p className="product-detail-empty">
+                      Nenhuma venda de produto neste fechamento.
+                    </p>
                   )}
                 </section>
                 <div className="detail-payments">
@@ -3776,7 +4004,11 @@ function DetailModal({
                   </div>
                   <div>
                     <span>Total esperado</span>
-                    <b>{brl(closure.salesCents + (closure.productSalesCents ?? 0))}</b>
+                    <b>
+                      {brl(
+                        closure.salesCents + (closure.productSalesCents ?? 0)
+                      )}
+                    </b>
                   </div>
                   <div>
                     <span>Recebido</span>
@@ -4320,7 +4552,9 @@ function ReportsPage() {
                         {brl(
                           group.reduce(
                             (sum, row) =>
-                              sum + row.salesCents + (row.productSalesCents ?? 0),
+                              sum +
+                              row.salesCents +
+                              (row.productSalesCents ?? 0),
                             0
                           )
                         )}
@@ -4398,6 +4632,10 @@ function EmployeesPage() {
   });
   const [receiptEmployeeId, setReceiptEmployeeId] = useState("");
   const [receiptAmount, setReceiptAmount] = useState("");
+  const [receiptCommission, setReceiptCommission] = useState("");
+  const [receiptDeductions, setReceiptDeductions] = useState("");
+  const [receiptDeductionsDescription, setReceiptDeductionsDescription] =
+    useState("");
   const [paymentDate, setPaymentDate] = useState(dateToday());
   const [historyEmployeeId, setHistoryEmployeeId] = useState<number | null>(
     null
@@ -4444,24 +4682,50 @@ function EmployeesPage() {
   const historyEmployee = employees.find(
     employee => employee.id === historyEmployeeId
   );
+  const basePreviewCents = parseCurrencyCents(receiptAmount);
+  const commissionPreviewCents = receiptCommission.trim()
+    ? parseCurrencyCents(receiptCommission)
+    : 0;
+  const deductionsPreviewCents = receiptDeductions.trim()
+    ? parseCurrencyCents(receiptDeductions)
+    : 0;
+  const receiptPreview = (() => {
+    if (
+      basePreviewCents === null ||
+      basePreviewCents <= 0 ||
+      commissionPreviewCents === null ||
+      deductionsPreviewCents === null
+    )
+      return null;
+    try {
+      return calculateSalaryReceiptAmounts(
+        basePreviewCents,
+        commissionPreviewCents,
+        deductionsPreviewCents
+      ).amountCents;
+    } catch {
+      return null;
+    }
+  })();
 
   const uploadReceiptPdf = async (
     receiptId: number,
     kind: "generated" | "signed",
-    file: File
+    file: Blob,
+    fileName: string
   ) => {
-    const target = await uploadTarget.mutateAsync({
-      receiptId,
-      kind,
-      fileName: file.name,
-      contentType: "application/pdf",
-      sizeBytes: file.size,
-    });
     const csrf = sessionStorage.getItem("jsampaio-csrf");
     if (!csrf)
       throw new Error(
         "Atualize a página para renovar a validação de segurança."
       );
+    const target = await uploadTarget.mutateAsync({
+      receiptId,
+      kind,
+      fileName,
+      contentType: "application/pdf",
+      sizeBytes: file.size,
+    });
     const response = await fetch(target.uploadUrl, {
       method: "PUT",
       headers: {
@@ -4481,52 +4745,109 @@ function EmployeesPage() {
 
   const issueReceipt = async (event: FormEvent<HTMLFormElement>) => {
     event.preventDefault();
-    const amountCents = parseCurrencyCents(receiptAmount);
+    const baseAmountCents = parseCurrencyCents(receiptAmount);
+    const commissionCents = receiptCommission.trim()
+      ? parseCurrencyCents(receiptCommission)
+      : 0;
+    const deductionsCents = receiptDeductions.trim()
+      ? parseCurrencyCents(receiptDeductions)
+      : 0;
     if (!selectedEmployee) {
       toast.error("Selecione um funcionário.");
       return;
     }
-    if (!amountCents || amountCents <= 0) {
-      toast.error("Informe um valor salarial maior que zero.");
+    if (
+      baseAmountCents === null ||
+      baseAmountCents <= 0 ||
+      commissionCents === null ||
+      deductionsCents === null
+    ) {
+      toast.error("Confira o salário-base, a comissão e os descontos.");
+      return;
+    }
+    const deductionsDescription = receiptDeductionsDescription.trim();
+    if (deductionsCents > 0 && !deductionsDescription) {
+      toast.error("Descreva o motivo dos descontos ou ajustes.");
       return;
     }
     if (!selectedEmployee.cpf || !selectedEmployee.address) {
       toast.error("Complete o CPF e o endereço do funcionário no cadastro.");
       return;
     }
+    let amounts: ReturnType<typeof calculateSalaryReceiptAmounts>;
+    try {
+      amounts = calculateSalaryReceiptAmounts(
+        baseAmountCents,
+        commissionCents,
+        deductionsCents
+      );
+    } catch (error) {
+      toast.error(
+        error instanceof Error ? error.message : "Confira os valores do recibo."
+      );
+      return;
+    }
+    if (!sessionStorage.getItem("jsampaio-csrf")) {
+      toast.error("Atualize a página para renovar a validação de segurança.");
+      return;
+    }
+
     setIsIssuing(true);
+    let receiptIdForRecovery: number | null = null;
     try {
       const receipt = await createReceipt.mutateAsync({
         employeeId: selectedEmployee.id,
-        amountCents,
+        baseAmountCents: amounts.baseAmountCents,
+        commissionCents: amounts.commissionCents,
+        deductionsCents: amounts.deductionsCents,
+        deductionsDescription: deductionsDescription || undefined,
         paymentDate,
       });
+      receiptIdForRecovery = receipt.id;
+      setHistoryEmployeeId(selectedEmployee.id);
       const { doc, filename } = createSalaryReceiptPdf({
         id: receipt.id,
         paymentDate: receipt.paymentDate,
         amountCents: receipt.amountCents,
+        baseAmountCents: receipt.baseAmountCents,
+        commissionCents: receipt.commissionCents,
+        deductionsCents: receipt.deductionsCents,
+        deductionsDescription: receipt.deductionsDescription,
         employeeName: receipt.employeeNameSnapshot,
         employeeCpf: receipt.employeeCpfSnapshot,
         employeeAddress: receipt.employeeAddressSnapshot,
         employer: receipt.employer,
       });
-      const file = new File([doc.output("blob")], filename, {
-        type: "application/pdf",
-      });
-      await uploadReceiptPdf(receipt.id, "generated", file);
-      doc.save(filename);
+      const pdf = doc.output("blob");
+      if (pdf.size === 0)
+        throw new Error("O gerador não retornou um PDF válido.");
+      await uploadReceiptPdf(receipt.id, "generated", pdf, filename);
       setReceiptAmount("");
-      setHistoryEmployeeId(selectedEmployee.id);
+      setReceiptCommission("");
+      setReceiptDeductions("");
+      setReceiptDeductionsDescription("");
       if (historyEmployeeId === selectedEmployee.id)
         await receiptHistory.refetch();
+      let downloadFailed = false;
+      try {
+        doc.save(filename);
+      } catch {
+        downloadFailed = true;
+      }
       toast.success(
-        "Recibo gerado, armazenado e baixado. Envie o PDF ao funcionário para assinatura."
+        downloadFailed
+          ? "PDF arquivado. Baixe pelo botão PDF original no histórico."
+          : "Recibo gerado e arquivado. Envie o PDF ao funcionário para assinatura."
       );
     } catch (error) {
-      toast.error(
+      const detail =
         error instanceof Error
           ? error.message
-          : "Não foi possível gerar o recibo."
+          : "Não foi possível gerar o recibo.";
+      toast.error(
+        receiptIdForRecovery
+          ? `${detail} O recibo ficou no histórico para você tentar gerar o PDF novamente.`
+          : detail
       );
     } finally {
       setIsIssuing(false);
@@ -4543,7 +4864,7 @@ function EmployeesPage() {
     }
     setUploadingSignedId(receiptId);
     try {
-      await uploadReceiptPdf(receiptId, "signed", file);
+      await uploadReceiptPdf(receiptId, "signed", file, file.name);
       if (historyEmployeeId !== null) await receiptHistory.refetch();
       toast.success("PDF assinado armazenado no histórico do funcionário.");
     } catch (error) {
@@ -4565,16 +4886,26 @@ function EmployeesPage() {
         id: receipt.id,
         paymentDate: receipt.paymentDate,
         amountCents: receipt.amountCents,
+        baseAmountCents: receipt.baseAmountCents,
+        commissionCents: receipt.commissionCents,
+        deductionsCents: receipt.deductionsCents,
+        deductionsDescription: receipt.deductionsDescription,
         employeeName: receipt.employeeNameSnapshot,
         employeeCpf: receipt.employeeCpfSnapshot,
         employeeAddress: receipt.employeeAddressSnapshot,
         employer: receipt.employer,
       });
-      const file = new File([doc.output("blob")], filename, {
-        type: "application/pdf",
-      });
-      await uploadReceiptPdf(receipt.id, "generated", file);
-      doc.save(filename);
+      const pdf = doc.output("blob");
+      if (pdf.size === 0)
+        throw new Error("O gerador não retornou um PDF válido.");
+      await uploadReceiptPdf(receipt.id, "generated", pdf, filename);
+      try {
+        doc.save(filename);
+      } catch {
+        toast.message(
+          "PDF arquivado. Baixe pelo botão PDF original no histórico."
+        );
+      }
       await receiptHistory.refetch();
       toast.success("PDF original armazenado e baixado.");
     } catch (error) {
@@ -4715,7 +5046,7 @@ function EmployeesPage() {
             </select>
           </div>
           <div className="field">
-            <Label htmlFor="receipt-amount">Salário recebido (R$)</Label>
+            <Label htmlFor="receipt-amount">Salário-base (R$)</Label>
             <Input
               id="receipt-amount"
               inputMode="decimal"
@@ -4723,6 +5054,43 @@ function EmployeesPage() {
               value={receiptAmount}
               onChange={event => setReceiptAmount(event.target.value)}
               required
+            />
+          </div>
+          <div className="field">
+            <Label htmlFor="receipt-commission">Comissão (R$)</Label>
+            <Input
+              id="receipt-commission"
+              inputMode="decimal"
+              placeholder="0,00"
+              value={receiptCommission}
+              onChange={event => setReceiptCommission(event.target.value)}
+            />
+          </div>
+          <div className="field">
+            <Label htmlFor="receipt-deductions">
+              Descontos ou ajustes (R$)
+            </Label>
+            <Input
+              id="receipt-deductions"
+              inputMode="decimal"
+              placeholder="0,00"
+              value={receiptDeductions}
+              onChange={event => setReceiptDeductions(event.target.value)}
+            />
+          </div>
+          <div className="field salary-receipt-description-field">
+            <Label htmlFor="receipt-deductions-description">
+              Descrição dos descontos ou ajustes
+            </Label>
+            <Input
+              id="receipt-deductions-description"
+              placeholder="Ex.: adiantamento, ajuste ou falta"
+              value={receiptDeductionsDescription}
+              onChange={event =>
+                setReceiptDeductionsDescription(event.target.value)
+              }
+              maxLength={500}
+              required={Boolean(deductionsPreviewCents)}
             />
           </div>
           <div className="field">
@@ -4734,6 +5102,13 @@ function EmployeesPage() {
               onChange={event => setPaymentDate(event.target.value)}
               required
             />
+          </div>
+          <div className="salary-receipt-total" aria-live="polite">
+            <span>Valor líquido a pagar</span>
+            <strong>
+              {receiptPreview === null ? "—" : brl(receiptPreview)}
+            </strong>
+            <small>Salário-base + comissão − descontos/ajustes</small>
           </div>
           <Button
             className="primary-button"
@@ -4864,7 +5239,7 @@ function EmployeesPage() {
               {receiptHistory.data.map(receipt => (
                 <article className="salary-history-item" key={receipt.id}>
                   <div className="salary-history-summary">
-                    <strong>{brl(receipt.amountCents)}</strong>
+                    <strong>Líquido: {brl(receipt.amountCents)}</strong>
                     <span>{dateLabel(receipt.paymentDate)}</span>
                     <span
                       className={`status-badge ${receipt.status === "assinado" ? "success" : "neutral"}`}
@@ -4875,6 +5250,21 @@ function EmployeesPage() {
                           ? "Aguardando assinatura"
                           : "PDF pendente"}
                     </span>
+                  </div>
+                  <div className="salary-history-breakdown">
+                    <span>
+                      Salário-base:{" "}
+                      {brl(receipt.baseAmountCents || receipt.amountCents)}
+                    </span>
+                    <span>Comissão: {brl(receipt.commissionCents ?? 0)}</span>
+                    <span>
+                      Descontos/ajustes: {brl(receipt.deductionsCents ?? 0)}
+                    </span>
+                    {receipt.deductionsDescription && (
+                      <span className="salary-history-deduction-description">
+                        {receipt.deductionsDescription}
+                      </span>
+                    )}
                   </div>
                   <div className="salary-history-actions">
                     {receipt.generatedFileKey && (

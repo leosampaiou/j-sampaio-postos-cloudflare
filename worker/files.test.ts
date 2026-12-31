@@ -74,16 +74,22 @@ function put(
     type?: string;
     body?: Uint8Array;
     declaredLength?: number;
+    omitLength?: boolean;
   } = {}
 ) {
   const body = init.body ?? PDF;
+  const headers = new Headers({
+    "x-csrf-token": init.csrf ?? "csrf-ok",
+    "content-type": init.type ?? "application/pdf",
+  });
+  if (!init.omitLength)
+    headers.set(
+      "content-length",
+      String(init.declaredLength ?? body.byteLength)
+    );
   return new Request(URL_BASE + key, {
     method: "PUT",
-    headers: {
-      "x-csrf-token": init.csrf ?? "csrf-ok",
-      "content-type": init.type ?? "application/pdf",
-      "content-length": String(init.declaredLength ?? body.byteLength),
-    },
+    headers,
     body,
   });
 }
@@ -133,6 +139,33 @@ describe("handleFileRequest", () => {
     expect(read.headers.get("cache-control")).toBe("private, no-store");
     expect(read.headers.get("x-content-type-options")).toBe("nosniff");
     expect(new Uint8Array(await read.arrayBuffer())).toEqual(PDF);
+  });
+
+  it("aceita upload sem Content-Length e ainda confere o tamanho pelo stream", async () => {
+    login();
+    const { bucket, stored } = fakeBucket();
+    const response = await handleFileRequest(
+      put(KEY, { omitLength: true }),
+      fakeDb(true),
+      bucket
+    );
+    expect(response.status).toBe(201);
+    expect(stored.size).toBe(1);
+
+    const oversized = new Uint8Array(10_485_761);
+    oversized.set(PDF);
+    const rejected = await handleFileRequest(
+      put(
+        KEY.replace(/([0-9a-f-]{36})/, "223e4567-e89b-12d3-a456-426614174000"),
+        {
+          body: oversized,
+          omitLength: true,
+        }
+      ),
+      fakeDb(true),
+      fakeBucket().bucket
+    );
+    expect(rejected.status).toBe(413);
   });
 
   it("permite acessar o original e o assinado do recibo apenas quando vinculados", async () => {

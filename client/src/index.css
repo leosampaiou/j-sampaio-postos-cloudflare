@@ -4842,15 +4842,39 @@ a {
 }
 .salary-receipt-form {
   display: grid;
-  grid-template-columns:
-    minmax(180px, 1.25fr) minmax(140px, 0.8fr) minmax(150px, 0.9fr)
-    auto;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
   align-items: end;
   gap: 12px;
 }
 .salary-receipt-form .field {
   min-width: 0;
   margin: 0;
+}
+.salary-receipt-description-field {
+  grid-column: span 2;
+}
+.salary-receipt-total {
+  display: grid;
+  grid-column: span 2;
+  grid-template-columns: 1fr auto;
+  align-items: center;
+  gap: 2px 12px;
+  min-height: 60px;
+  padding: 10px 14px;
+  border: 1px solid #dce7f5;
+  border-radius: 9px;
+  background: #f5f8fc;
+  color: #536783;
+}
+.salary-receipt-total strong {
+  color: #1f3048;
+  font-size: 1.125rem;
+  font-variant-numeric: tabular-nums;
+}
+.salary-receipt-total small {
+  grid-column: 1 / -1;
+  color: #68778c;
+  font-size: 0.75rem;
 }
 .salary-receipt-form .primary-button {
   min-height: 40px;
@@ -4889,8 +4913,9 @@ a {
   gap: 10px;
 }
 .salary-history-item {
-  display: flex;
-  align-items: center;
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  align-items: start;
   justify-content: space-between;
   gap: 16px;
   padding: 13px 14px;
@@ -4911,6 +4936,23 @@ a {
   font-size: 0.9375rem;
   font-variant-numeric: tabular-nums;
 }
+.salary-history-breakdown {
+  display: flex;
+  grid-column: 1;
+  flex-wrap: wrap;
+  gap: 5px 14px;
+  color: #68778c;
+  font-size: 0.75rem;
+  line-height: 1.45;
+}
+.salary-history-deduction-description {
+  overflow-wrap: anywhere;
+}
+.salary-history-actions {
+  grid-column: 2;
+  grid-row: 1 / span 2;
+  justify-content: flex-end;
+}
 .salary-upload-label {
   position: relative;
   cursor: pointer;
@@ -4928,6 +4970,9 @@ a {
   .salary-receipt-form {
     grid-template-columns: repeat(2, minmax(0, 1fr));
   }
+  .salary-receipt-total {
+    grid-column: span 2;
+  }
   .salary-receipt-form .primary-button {
     justify-self: start;
   }
@@ -4944,11 +4989,16 @@ a {
     width: 100%;
     justify-content: center;
   }
+  .salary-receipt-description-field,
+  .salary-receipt-total {
+    grid-column: auto;
+  }
   .salary-history-item {
-    align-items: flex-start;
-    flex-direction: column;
+    grid-template-columns: minmax(0, 1fr);
   }
   .salary-history-actions {
+    grid-column: 1;
+    grid-row: auto;
     width: 100%;
     align-items: flex-start;
   }

@@ -26,9 +26,17 @@ describe.skipIf(!integrationEnabled)("recibos salariais PostgreSQL", () => {
 
     const receipt = await manager.salaryReceipts.create({
       employeeId,
-      amountCents: 350_025,
+      baseAmountCents: 350_025,
+      commissionCents: 25_000,
+      deductionsCents: 10_000,
+      deductionsDescription: "Adiantamento salarial",
       paymentDate: "2026-12-30",
     });
+    expect(receipt.amountCents).toBe(365_025);
+    expect(receipt.baseAmountCents).toBe(350_025);
+    expect(receipt.commissionCents).toBe(25_000);
+    expect(receipt.deductionsCents).toBe(10_000);
+    expect(receipt.deductionsDescription).toBe("Adiantamento salarial");
     expect(receipt.status).toBe("preparando");
     expect(receipt.employeeCpfSnapshot).toBe(employee?.cpf);
     expect(receipt.employeeAddressSnapshot).toBe(employee?.address);
@@ -41,6 +49,11 @@ describe.skipIf(!integrationEnabled)("recibos salariais PostgreSQL", () => {
     });
     const history = await manager.salaryReceipts.list({ employeeId });
     expect(history).toHaveLength(1);
+    expect(history[0].amountCents).toBe(365_025);
+    expect(history[0].baseAmountCents).toBe(350_025);
+    expect(history[0].commissionCents).toBe(25_000);
+    expect(history[0].deductionsCents).toBe(10_000);
+    expect(history[0].deductionsDescription).toBe("Adiantamento salarial");
     expect(history[0].employeeNameSnapshot).toBe("Funcionário do Recibo");
     expect(history[0].employeeCpfSnapshot).toBe(employee?.cpf);
     expect(history[0].employeeAddressSnapshot).toBe(employee?.address);

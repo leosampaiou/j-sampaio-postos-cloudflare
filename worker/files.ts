@@ -233,9 +233,16 @@ export async function handleFileRequest(
       415
     );
 
-  const declared = Number(request.headers.get("content-length") ?? "");
-  if (!Number.isFinite(declared) || declared <= 0 || declared > MAX_FILE_BYTES)
-    return json({ error: "O arquivo deve ter até 10 MB." }, 413);
+  const declaredHeader = request.headers.get("content-length");
+  if (declaredHeader !== null) {
+    const declared = Number(declaredHeader);
+    if (
+      !Number.isFinite(declared) ||
+      declared <= 0 ||
+      declared > MAX_FILE_BYTES
+    )
+      return json({ error: "O arquivo deve ter até 10 MB." }, 413);
+  }
 
   if (
     (await getAttachedFileKeys(db, folder, user.unitId, Number(ownerText))) ===

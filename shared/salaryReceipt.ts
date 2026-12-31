@@ -102,3 +102,49 @@ export function salaryAmountInWords(amountCents: number): string {
   if (!parts.length) return "zero real";
   return parts.join(" e ");
 }
+
+export const MAX_SALARY_RECEIPT_AMOUNT_CENTS = 2_147_483_647;
+
+export type SalaryReceiptAmounts = {
+  baseAmountCents: number;
+  commissionCents: number;
+  deductionsCents: number;
+  amountCents: number;
+};
+
+export function calculateSalaryReceiptAmounts(
+  baseAmountCents: number,
+  commissionCents: number,
+  deductionsCents: number
+): SalaryReceiptAmounts {
+  const components = [baseAmountCents, commissionCents, deductionsCents];
+  if (
+    components.some(
+      amount =>
+        !Number.isSafeInteger(amount) ||
+        amount < 0 ||
+        amount > MAX_SALARY_RECEIPT_AMOUNT_CENTS
+    ) ||
+    baseAmountCents === 0
+  )
+    throw new RangeError(
+      "Informe valores válidos para salário, comissão e descontos."
+    );
+
+  const amountCents = baseAmountCents + commissionCents - deductionsCents;
+  if (
+    !Number.isSafeInteger(amountCents) ||
+    amountCents <= 0 ||
+    amountCents > MAX_SALARY_RECEIPT_AMOUNT_CENTS
+  )
+    throw new RangeError(
+      "O valor líquido precisa ser maior que zero e válido."
+    );
+
+  return {
+    baseAmountCents,
+    commissionCents,
+    deductionsCents,
+    amountCents,
+  };
+}

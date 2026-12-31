@@ -5,6 +5,10 @@ export type SalaryReceiptPdfInput = {
   id: number;
   paymentDate: string;
   amountCents: number;
+  baseAmountCents?: number;
+  commissionCents?: number;
+  deductionsCents?: number;
+  deductionsDescription?: string | null;
   employeeName: string;
   employeeCpf: string;
   employeeAddress: string;
@@ -33,6 +37,13 @@ export function createSalaryReceiptPdf(receipt: SalaryReceiptPdfInput) {
   const ink: [number, number, number] = [28, 38, 54];
   const pale: [number, number, number] = [242, 246, 251];
   const amountWords = salaryAmountInWords(receipt.amountCents);
+  const baseAmountCents =
+    receipt.baseAmountCents && receipt.baseAmountCents > 0
+      ? receipt.baseAmountCents
+      : receipt.amountCents;
+  const commissionCents = receipt.commissionCents ?? 0;
+  const deductionsCents = receipt.deductionsCents ?? 0;
+  const deductionsDescription = receipt.deductionsDescription?.trim() ?? "";
   const employer = receipt.employer;
   const employerAddress = [
     employer.address,
@@ -87,38 +98,89 @@ export function createSalaryReceiptPdf(receipt: SalaryReceiptPdfInput) {
   );
   doc.text(addressLines.slice(0, 2), 25, 123);
 
+  doc.setFont("helvetica", "normal");
+  doc.setFontSize(7);
+  const deductionLines = deductionsDescription
+    ? doc.splitTextToSize(deductionsDescription, 155)
+    : [];
+  const descriptionY = 181;
+  const separatorY = deductionLines.length
+    ? descriptionY + deductionLines.length * 3.2 + 3
+    : 185;
+  const liquidY = separatorY + 9;
+  const amountWordsY = liquidY + 7;
+  const compositionBottom = amountWordsY + 6;
+
   doc.setFillColor(248, 250, 252);
   doc.setDrawColor(220, 227, 236);
-  doc.roundedRect(18, 141, 174, 34, 3, 3, "FD");
+  doc.roundedRect(18, 140, 174, compositionBottom - 140, 3, 3, "FD");
   doc.setTextColor(89, 101, 119);
   doc.setFont("helvetica", "bold");
   doc.setFontSize(9);
-  doc.text("VALOR PAGO", 25, 151);
-  doc.setTextColor(...navy);
-  doc.setFontSize(20);
-  doc.text(money(receipt.amountCents), 25, 166);
-  doc.setFont("helvetica", "normal");
-  doc.setTextColor(...ink);
-  doc.setFontSize(10);
-  doc.text(`(${amountWords})`, 192, 166, {
-    align: "right",
-    maxWidth: 112,
-  });
-
-  const declaration = `Declaro, para os devidos fins, que recebi de ${employer.legalName}, inscrita no CNPJ sob nº ${employer.cnpj}, o valor acima indicado, referente ao pagamento de salário realizado em ${date}. Dou plena quitação exclusivamente quanto ao valor aqui descrito.`;
-  const declarationLines = doc.splitTextToSize(declaration, 174);
-  doc.setFontSize(10);
-  doc.setTextColor(...ink);
-  doc.text(declarationLines, 18, 192, { lineHeightFactor: 1.55 });
-
-  doc.setDrawColor(129, 141, 158);
-  doc.line(46, 245, 164, 245);
-  doc.setFont("helvetica", "bold");
-  doc.setFontSize(10);
-  doc.text(receipt.employeeName, 105, 252, { align: "center", maxWidth: 160 });
+  doc.text("COMPOSIÇÃO DO PAGAMENTO", 25, 150);
   doc.setFont("helvetica", "normal");
   doc.setFontSize(9);
-  doc.text(`CPF ${formatCpf(receipt.employeeCpf)}`, 105, 258, {
+  doc.setTextColor(...ink);
+  doc.text("Salário base", 25, 159);
+  doc.text(money(baseAmountCents), 185, 159, { align: "right" });
+  doc.text("Comissão", 25, 167);
+  doc.text(money(commissionCents), 185, 167, { align: "right" });
+  doc.text("Descontos / ajustes", 25, 175);
+  doc.text(`− ${money(deductionsCents)}`, 185, 175, { align: "right" });
+  if (deductionLines.length) {
+    doc.setTextColor(89, 101, 119);
+    doc.setFontSize(7);
+    doc.text(deductionLines, 25, descriptionY, { lineHeightFactor: 1.3 });
+  }
+  doc.setDrawColor(210, 218, 228);
+  doc.line(25, separatorY, 185, separatorY);
+  doc.setFont("helvetica", "bold");
+  doc.setFontSize(10);
+  doc.setTextColor(...navy);
+  doc.text("VALOR LÍQUIDO PAGO", 25, liquidY);
+  doc.setFontSize(14);
+  doc.text(money(receipt.amountCents), 185, liquidY, { align: "right" });
+  doc.setFont("helvetica", "normal");
+  doc.setFontSize(8);
+  doc.setTextColor(...ink);
+  doc.text(`(${amountWords})`, 25, amountWordsY, { maxWidth: 160 });
+
+  const declaration = `Declaro, para os devidos fins, que recebi de ${employer.legalName}, inscrita no CNPJ sob nº ${employer.cnpj}, o valor líquido acima indicado, composto pelo salário-base, comissão e descontos/ajustes discriminados neste recibo, referente ao pagamento realizado em ${date}. Dou quitação exclusivamente quanto ao valor líquido aqui descrito.`;
+  const declarationLines = doc.splitTextToSize(declaration, 174);
+  const declarationY = compositionBottom + 11;
+  const declarationLineHeight = 10 * 0.3528 * 1.45;
+  const declarationEndY =
+    declarationY + (declarationLines.length - 1) * declarationLineHeight;
+  doc.setFontSize(10);
+  doc.setTextColor(...ink);
+  doc.text(declarationLines, 18, declarationY, { lineHeightFactor: 1.45 });
+
+  const signatureOnSecondPage = declarationEndY > 239;
+  if (signatureOnSecondPage) {
+    doc.addPage();
+    doc.setTextColor(...navy);
+    doc.setFont("helvetica", "bold");
+    doc.setFontSize(14);
+    doc.text("ASSINATURA DO RECIBO", 105, 64, { align: "center" });
+    doc.setFont("helvetica", "normal");
+    doc.setFontSize(10);
+    doc.setTextColor(...ink);
+    doc.text(`Recibo nº ${String(receipt.id).padStart(6, "0")}`, 105, 74, {
+      align: "center",
+    });
+  }
+  const signatureY = signatureOnSecondPage ? 142 : 254;
+  doc.setDrawColor(129, 141, 158);
+  doc.line(46, signatureY, 164, signatureY);
+  doc.setFont("helvetica", "bold");
+  doc.setFontSize(10);
+  doc.text(receipt.employeeName, 105, signatureY + 7, {
+    align: "center",
+    maxWidth: 160,
+  });
+  doc.setFont("helvetica", "normal");
+  doc.setFontSize(9);
+  doc.text(`CPF ${formatCpf(receipt.employeeCpf)}`, 105, signatureY + 13, {
     align: "center",
   });
   doc.setTextColor(91, 103, 120);
@@ -126,17 +188,17 @@ export function createSalaryReceiptPdf(receipt: SalaryReceiptPdfInput) {
   doc.text(
     "Assinatura do funcionário — assine eletronicamente pelo Gov.br ou à mão.",
     105,
-    266,
+    signatureY + 21,
     { align: "center", maxWidth: 172 }
   );
   doc.setDrawColor(220, 227, 236);
-  doc.line(18, 278, 192, 278);
+  doc.line(18, 282, 192, 282);
   doc.setTextColor(...navy);
   doc.setFontSize(7);
   doc.text(
     "Documento gerado pelo Sistema de Gestão — J Sampaio Postos",
     105,
-    285,
+    289,
     { align: "center" }
   );
 

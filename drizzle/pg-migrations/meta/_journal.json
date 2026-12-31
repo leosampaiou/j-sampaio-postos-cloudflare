@@ -71,6 +71,13 @@
       "when": 1798630738954,
       "tag": "0009_salary_receipts",
       "breakpoints": true
+    },
+    {
+      "idx": 10,
+      "version": "7",
+      "when": 1798710984357,
+      "tag": "0010_salary_receipt_breakdown",
+      "breakpoints": true
     }
   ]
 }

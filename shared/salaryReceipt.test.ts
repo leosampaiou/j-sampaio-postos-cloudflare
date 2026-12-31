@@ -1,5 +1,9 @@
 import { describe, expect, it } from "vitest";
-import { integerToPortuguese, salaryAmountInWords } from "./salaryReceipt";
+import {
+  calculateSalaryReceiptAmounts,
+  integerToPortuguese,
+  salaryAmountInWords,
+} from "./salaryReceipt";
 
 describe("salaryAmountInWords", () => {
   it.each([
@@ -29,5 +33,32 @@ describe("salaryAmountInWords", () => {
     expect(() => salaryAmountInWords(0)).toThrow();
     expect(() => salaryAmountInWords(-10)).toThrow();
     expect(() => integerToPortuguese(1_000_000_000)).toThrow();
+  });
+});
+
+describe("calculateSalaryReceiptAmounts", () => {
+  it("calcula o valor líquido com comissão e descontos", () => {
+    expect(calculateSalaryReceiptAmounts(300_000, 25_500, 10_500)).toEqual({
+      baseAmountCents: 300_000,
+      commissionCents: 25_500,
+      deductionsCents: 10_500,
+      amountCents: 315_000,
+    });
+  });
+
+  it.each([
+    [0, 0, 0],
+    [100_000, -1, 0],
+    [100_000, 0, -1],
+    [100_000, 0, 100_000],
+    [2_147_483_648, 0, 0],
+  ])("rejeita uma composição inválida: %i / %i / %i", (...values) => {
+    expect(() =>
+      calculateSalaryReceiptAmounts(
+        values[0] as number,
+        values[1] as number,
+        values[2] as number
+      )
+    ).toThrow();
   });
 });

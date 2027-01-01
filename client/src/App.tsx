@@ -1,4 +1,4 @@
-import { useEffect } from "react";
+import { lazy, Suspense, useEffect } from "react";
 import { useLocation } from "wouter";
 import { Button } from "@/components/ui/button";
 import { Toaster } from "@/components/ui/sonner";
@@ -6,11 +6,21 @@ import { TooltipProvider } from "@/components/ui/tooltip";
 import { trpc } from "@/lib/trpc";
 import { LoaderCircle } from "lucide-react";
 import { useAuth } from "./_core/hooks/useAuth";
-import AuthPage from "./pages/AuthPage";
-import Home from "./pages/Home";
 import { ThemeProvider } from "./contexts/ThemeContext";
 import ErrorBoundary from "./components/ErrorBoundary";
 import { useResponsiveTables } from "./hooks/useResponsiveTables";
+
+const AuthPage = lazy(() => import("./pages/AuthPage"));
+const Home = lazy(() => import("./pages/Home"));
+
+function AppLoading() {
+  return (
+    <div className="app-loading">
+      <LoaderCircle className="animate-spin" size={22} />
+      <span>Carregando ambiente seguro…</span>
+    </div>
+  );
+}
 
 function AppRouter() {
   useResponsiveTables();
@@ -78,7 +88,9 @@ export default function App() {
       <ThemeProvider defaultTheme="light">
         <TooltipProvider>
           <Toaster position="top-right" />
-          <AppRouter />
+          <Suspense fallback={<AppLoading />}>
+            <AppRouter />
+          </Suspense>
         </TooltipProvider>
       </ThemeProvider>
     </ErrorBoundary>

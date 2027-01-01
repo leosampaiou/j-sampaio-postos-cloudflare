@@ -107,21 +107,26 @@ export default function StockPage({ user }: { user: User }) {
   const [filterType, setFilterType] = useState("");
   const [filterFrom, setFilterFrom] = useState("");
   const [filterTo, setFilterTo] = useState("");
-  const movements = trpc.inventory.movements.useQuery({
-    tankId: filterTank ? Number(filterTank) : undefined,
-    fuelType: FUEL_TYPES.find(fuelType => fuelType === filterFuel),
-    movementType: filterType
-      ? (filterType as
-          | "opening"
-          | "receipt"
-          | "sale"
-          | "writeoff"
-          | "correction")
-      : undefined,
-    from: filterFrom || undefined,
-    to: filterTo || undefined,
+  const movements = trpc.inventory.movements.useQuery(
+    {
+      tankId: filterTank ? Number(filterTank) : undefined,
+      fuelType: FUEL_TYPES.find(fuelType => fuelType === filterFuel),
+      movementType: filterType
+        ? (filterType as
+            | "opening"
+            | "receipt"
+            | "sale"
+            | "writeoff"
+            | "correction")
+        : undefined,
+      from: filterFrom || undefined,
+      to: filterTo || undefined,
+    },
+    { enabled: activeArea === "history" }
+  );
+  const measurements = trpc.inventory.measurements.useQuery(undefined, {
+    enabled: activeArea === "history",
   });
-  const measurements = trpc.inventory.measurements.useQuery(undefined);
   const createTank = trpc.inventory.createTank.useMutation();
   const updateTank = trpc.inventory.updateTank.useMutation();
   const assignPump = trpc.inventory.assignPump.useMutation();
@@ -144,6 +149,16 @@ export default function StockPage({ user }: { user: User }) {
     ]);
   };
   const tankRows = tanks.data ?? [];
+  const tankByPumpId = useMemo(() => {
+    const byPumpId = new Map<number, (typeof tankRows)[number]>();
+    for (const tank of tankRows) {
+      for (const assignment of tank.assignments) {
+        if (!byPumpId.has(assignment.pumpId))
+          byPumpId.set(assignment.pumpId, tank);
+      }
+    }
+    return byPumpId;
+  }, [tankRows]);
   const activeTankOptions = useMemo(
     () =>
       tankRows
@@ -1198,14 +1213,7 @@ export default function StockPage({ user }: { user: User }) {
                   <QueryError retry={() => pumps.refetch()} />
                 ) : (
                   (pumps.data ?? []).map(pump => {
-                    const assigned = tankRows
-                      .flatMap(tank =>
-                        tank.assignments.map(assignment => ({
-                          tank,
-                          assignment,
-                        }))
-                      )
-                      .find(row => row.assignment.pumpId === pump.id)?.tank;
+                    const assigned = tankByPumpId.get(pump.id);
                     return (
                       <div className="assignment-row" key={pump.id}>
                         <div>

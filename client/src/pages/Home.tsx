@@ -1,4 +1,12 @@
-import { useEffect, useMemo, useRef, useState, type FormEvent } from "react";
+import {
+  lazy,
+  Suspense,
+  useEffect,
+  useMemo,
+  useRef,
+  useState,
+  type FormEvent,
+} from "react";
 import { Link, useLocation } from "wouter";
 import { trpc } from "@/lib/trpc";
 import {
@@ -31,12 +39,6 @@ import {
   AlertDialogTitle,
 } from "@/components/ui/alert-dialog";
 import { toast } from "sonner";
-import { shareClosurePdf } from "@/lib/closurePdf";
-import {
-  createSalaryReceiptPdf,
-  printSalaryReceiptPdf,
-  shareSalaryReceiptPdf,
-} from "@/lib/salaryReceiptPdf";
 import {
   openClosurePrintWindow,
   type ClosurePrintInput,
@@ -55,8 +57,6 @@ import {
 import {
   Area,
   AreaChart,
-  Bar,
-  BarChart,
   CartesianGrid,
   Cell,
   Legend,
@@ -70,7 +70,6 @@ import {
 } from "recharts";
 import {
   Activity,
-  ArrowDownRight,
   ArrowLeft,
   ArrowRight,
   BadgeCheck,
@@ -104,7 +103,6 @@ import {
   ShoppingCart,
   Settings,
   ShieldCheck,
-  Smartphone,
   Target,
   UserCog,
   Users,
@@ -112,11 +110,12 @@ import {
   X,
   type LucideIcon,
 } from "lucide-react";
-import StockPage from "@/pages/StockPage";
-import DiscrepanciesPage from "@/pages/DiscrepanciesPage";
-import ProductSalesPage from "@/pages/ProductSalesPage";
-import ProductCatalogPage from "@/pages/ProductCatalogPage";
 import TankStockOverview from "@/components/TankStockOverview";
+
+const StockPage = lazy(() => import("@/pages/StockPage"));
+const DiscrepanciesPage = lazy(() => import("@/pages/DiscrepanciesPage"));
+const ProductSalesPage = lazy(() => import("@/pages/ProductSalesPage"));
+const ProductCatalogPage = lazy(() => import("@/pages/ProductCatalogPage"));
 
 type User = {
   id: number;
@@ -359,7 +358,7 @@ export default function Home({
   user: User;
   onLogout: () => Promise<void>;
 }) {
-  const [location, setLocation] = useLocation();
+  const [location] = useLocation();
   const [mobileOpen, setMobileOpen] = useState(false);
   const [moreOpen, setMoreOpen] = useState(false);
   const [expandedNavGroups, setExpandedNavGroups] = useState<
@@ -734,7 +733,17 @@ export default function Home({
             </div>
           </div>
         </header>
-        <div className="page-content redesign-page-content">{content}</div>
+        <div className="page-content redesign-page-content">
+          <Suspense
+            fallback={
+              <div className="table-loading" role="status">
+                Carregando tela…
+              </div>
+            }
+          >
+            {content}
+          </Suspense>
+        </div>
       </main>
       <nav className="mobile-bottom-nav">
         {mobileNavItems.map(item => {
@@ -3228,20 +3237,34 @@ function ClosureTable({
   const [search, setSearch] = useState("");
   const [resultFilter, setResultFilter] = useState("all");
   const normalizedSearch = search.trim().toLocaleLowerCase("pt-BR");
-  const filtered = rows.filter(row => {
-    const matchesSearch =
-      `${row.employeeName ?? ""} ${row.responsibleName ?? ""} ${row.closureDate ?? ""} ${row.closureDate ? dateLabel(row.closureDate) : ""}`
-        .toLocaleLowerCase("pt-BR")
-        .includes(normalizedSearch);
-    const matchesResult =
-      resultFilter === "all" ||
-      (resultFilter === "aguardando_conferencia" &&
-        row.status === "aguardando_conferencia") ||
-      (resultFilter === "rascunho" && row.status === "rascunho") ||
-      (resultFilter === "reaberto" && row.status === "reaberto") ||
-      row.result === resultFilter;
-    return matchesSearch && matchesResult;
-  });
+  const searchableRows = useMemo(
+    () =>
+      rows.map(row => ({
+        row,
+        searchText:
+          `${row.employeeName ?? ""} ${row.responsibleName ?? ""} ${row.closureDate ?? ""} ${row.closureDate ? dateLabel(row.closureDate) : ""}`.toLocaleLowerCase(
+            "pt-BR"
+          ),
+      })),
+    [rows]
+  );
+  const filtered = useMemo(
+    () =>
+      searchableRows
+        .filter(({ row, searchText }) => {
+          const matchesSearch = searchText.includes(normalizedSearch);
+          const matchesResult =
+            resultFilter === "all" ||
+            (resultFilter === "aguardando_conferencia" &&
+              row.status === "aguardando_conferencia") ||
+            (resultFilter === "rascunho" && row.status === "rascunho") ||
+            (resultFilter === "reaberto" && row.status === "reaberto") ||
+            row.result === resultFilter;
+          return matchesSearch && matchesResult;
+        })
+        .map(({ row }) => row),
+    [normalizedSearch, resultFilter, searchableRows]
+  );
   return (
     <div className="panel table-panel">
       {!compact && (
@@ -3754,6 +3777,7 @@ function DetailModal({
     if (!closure) return;
     setShareBusy(true);
     try {
+      const { shareClosurePdf } = await import("@/lib/closurePdf");
       const result = await shareClosurePdf(closure);
       toast.success(
         result === "shared"
@@ -4892,6 +4916,7 @@ function EmployeesPage() {
     receipt: NonNullable<typeof receiptHistory.data>[number]
   ) => {
     try {
+      const { shareSalaryReceiptPdf } = await import("@/lib/salaryReceiptPdf");
       const result = await shareSalaryReceiptPdf(receiptPdfInput(receipt));
       toast.success(
         result === "shared"
@@ -4908,10 +4933,11 @@ function EmployeesPage() {
     }
   };
 
-  const printReceipt = (
+  const printReceipt = async (
     receipt: NonNullable<typeof receiptHistory.data>[number]
   ) => {
     try {
+      const { printSalaryReceiptPdf } = await import("@/lib/salaryReceiptPdf");
       const result = printSalaryReceiptPdf(receiptPdfInput(receipt));
       toast.message(
         result === "opened"
@@ -5024,6 +5050,7 @@ function EmployeesPage() {
       });
       receiptIdForRecovery = receipt.id;
       setHistoryEmployeeId(selectedEmployee.id);
+      const { createSalaryReceiptPdf } = await import("@/lib/salaryReceiptPdf");
       const { doc, filename } = createSalaryReceiptPdf(
         receiptPdfInput(receipt)
       );
@@ -5083,6 +5110,7 @@ function EmployeesPage() {
     receipt: NonNullable<typeof receiptHistory.data>[number]
   ) => {
     try {
+      const { createSalaryReceiptPdf } = await import("@/lib/salaryReceiptPdf");
       const { doc, filename } = createSalaryReceiptPdf(
         receiptPdfInput(receipt)
       );

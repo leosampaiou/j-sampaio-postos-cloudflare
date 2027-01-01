@@ -10,7 +10,6 @@ import {
   isNull,
   lt,
   lte,
-  ne,
   or,
   sql,
 } from "drizzle-orm";
@@ -64,7 +63,6 @@ import type { PostgresDatabase } from "./db.pg";
 import {
   constantTimeEqual,
   hashPassword,
-  hashToken,
   issueSession,
   verifyPassword,
   APP_SESSION_COOKIE,
@@ -85,7 +83,6 @@ import { systemRouter } from "./_core/systemRouter";
 
 const roleSchema = z.enum(["frentista", "gerente", "administrador"]);
 const shiftSchema = z.enum(["manha", "tarde", "noite"]);
-const fuelSchema = z.enum(["gasolina_comum", "diesel_s10"]);
 const paymentSchema = z.enum(paymentMethodOrder);
 const usernameSchema = z
   .string()

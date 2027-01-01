@@ -16,7 +16,6 @@ import {
   auditEvents,
   closures,
   closureNozzles,
-  employees,
   fuelPumps,
   fuelTanks,
   stockMovements,
@@ -376,12 +375,8 @@ export const inventoryRouter = router({
           today,
           tank.stockStartDate
         );
-        const {
-          availableDays,
-          relevantSales,
-          averageDailyLiters,
-          minimumSampleReached,
-        } = windowSummary;
+        const { availableDays, averageDailyLiters, minimumSampleReached } =
+          windowSummary;
         const autonomyDays = autonomyInDays(stockLiters, averageDailyLiters);
         const physicalDifferencePercent =
           latestMeasurement?.differencePercent == null

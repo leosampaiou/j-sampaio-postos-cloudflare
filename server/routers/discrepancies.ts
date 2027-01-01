@@ -2,7 +2,6 @@ import { TRPCError } from "@trpc/server";
 import { and, asc, desc, eq, gte, inArray, isNull, lte, or } from "drizzle-orm";
 import { z } from "zod";
 import {
-  appUsers,
   auditEvents,
   closureParticipants,
   closures,
@@ -30,14 +29,6 @@ import {
   router,
 } from "../_core/trpc";
 
-const caseStatus = z.enum([
-  "pendente_analise",
-  "em_investigacao",
-  "justificada",
-  "encerrada_sem_desconto",
-  "encaminhada_administrativo",
-  "resolvida",
-]);
 const adjustmentStatus = z.enum(payrollAdjustmentStatuses);
 const monthSchema = z.string().regex(/^\d{4}-(0[1-9]|1[0-2])$/);
 const calendarDateSchema = z
@@ -56,19 +47,17 @@ async function audit(
   beforeValue?: string | null,
   afterValue?: string | null
 ) {
-  await tx
-    .insert(auditEvents)
-    .values({
-      unitId,
-      userId,
-      targetType,
-      targetId,
-      action,
-      reason,
-      field: field ?? null,
-      beforeValue: beforeValue ?? null,
-      afterValue: afterValue ?? null,
-    });
+  await tx.insert(auditEvents).values({
+    unitId,
+    userId,
+    targetType,
+    targetId,
+    action,
+    reason,
+    field: field ?? null,
+    beforeValue: beforeValue ?? null,
+    afterValue: afterValue ?? null,
+  });
 }
 
 async function currentEmployeeIds(db: any, unitId: number, userId: number) {

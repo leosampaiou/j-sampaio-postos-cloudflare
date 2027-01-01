@@ -4,7 +4,6 @@ import { trpc } from "@/lib/trpc";
 import { useCallback, useEffect } from "react";
 
 export function useAuth() {
-  const utils = trpc.useUtils();
   const queryClient = useQueryClient();
   const query = trpc.auth.me.useQuery(undefined, {
     retry: false,

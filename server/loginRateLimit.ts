@@ -1,4 +1,4 @@
-import { and, eq, lt, sql } from "drizzle-orm";
+import { and, eq, sql } from "drizzle-orm";
 import type { PostgresDatabase } from "./db.pg";
 import { loginAttemptLimits } from "../drizzle/schema.pg";
 import {
@@ -75,7 +75,9 @@ async function consumeBucket(
       },
     })
     .returning({
-      blockedUntil: sql<number | null>`extract(epoch from ${loginAttemptLimits.blockedUntil})`,
+      blockedUntil: sql<
+        number | null
+      >`extract(epoch from ${loginAttemptLimits.blockedUntil})`,
     });
 
   return !bucket?.blockedUntil || bucket.blockedUntil * 1000 <= now.getTime();

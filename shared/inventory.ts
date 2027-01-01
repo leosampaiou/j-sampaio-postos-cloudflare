@@ -191,9 +191,12 @@ export function consolidateClosureStockMovements<
       : revision
         ? `revision:${revision}`
         : `time:${new Date(movementTimestamp(row.occurredAt)).toISOString()}`;
-    const component = /:component:(sale|non_sale):/.exec(row.sourceKey)?.[1] ?? "legacy";
+    const component =
+      /:component:(sale|non_sale):/.exec(row.sourceKey)?.[1] ?? "legacy";
     const key = `${row.sourceClosureId}:${row.tankId}:${component}:${eventKey}`;
-    groups.set(key, [...(groups.get(key) ?? []), row]);
+    const group = groups.get(key);
+    if (group) group.push(row);
+    else groups.set(key, [row]);
   }
 
   for (const movements of groups.values()) {

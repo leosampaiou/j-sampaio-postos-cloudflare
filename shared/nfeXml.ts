@@ -172,7 +172,8 @@ function parseItem(node: unknown, warnings: string[], index: number): NfeItem {
 }
 
 export function parseNfeXml(xml: string): ParsedNfe {
-  const nfe = nfeRoot(parseXmlDocument(xml));
+  const parsed = parseXmlDocument(xml);
+  const nfe = nfeRoot(parsed);
   const infNFe = record(nfe.infNFe);
   const ide = record(infNFe?.ide);
   const number = value(ide, "nNF");
@@ -189,7 +190,7 @@ export function parseNfeXml(xml: string): ParsedNfe {
     throw new Error("XML não é uma NF-e válida.");
   }
   const warnings: string[] = [];
-  const accessKey = extractAccessKeyFromXml(xml);
+  const accessKey = findAccessKey(parsed);
   const keyInfo = accessKey ? parseAccessKey(accessKey) : null;
   if (accessKey && !keyInfo?.valid)
     warnings.push("Dígito verificador da chave de acesso inválido.");
@@ -234,9 +235,8 @@ export function parseNfeXml(xml: string): ParsedNfe {
   };
 }
 
-export function extractAccessKeyFromXml(xml: string): string | null {
+function findAccessKey(parsed: unknown): string | null {
   try {
-    const parsed = parseXmlDocument(xml);
     const pending: unknown[] = [parsed];
     let visited = 0;
     while (pending.length && visited++ < 1000) {
@@ -258,6 +258,15 @@ export function extractAccessKeyFromXml(xml: string): string | null {
       }
       pending.push(...Object.values(node));
     }
+  } catch {
+    return null;
+  }
+  return null;
+}
+
+export function extractAccessKeyFromXml(xml: string): string | null {
+  try {
+    return findAccessKey(parseXmlDocument(xml));
   } catch {
     // Key extraction is optional for prefill; parsing errors remain in parseNfeXml.
   }

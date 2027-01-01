@@ -9,15 +9,12 @@ import {
 } from "react";
 import { Link, useLocation } from "wouter";
 import { trpc } from "@/lib/trpc";
-import {
-  businessDateInSaoPaulo,
-  lastDayOfMonth,
-  shiftCalendarDate,
-} from "@shared/businessDate";
+import { businessDateInSaoPaulo, lastDayOfMonth } from "@shared/businessDate";
 import {
   dashboardRangeDates,
   type DashboardRange,
 } from "@shared/dashboardPeriod";
+import { dashboardMonthlyComparisonDates } from "@shared/dashboardMonthlyComparison";
 import { buildMonthlyRevenueComparison } from "@shared/monthlyRevenueComparison";
 import { parseCurrencyCents } from "@shared/currency";
 import { formatCpf, normalizeCpf } from "@shared/cpf";
@@ -1150,14 +1147,17 @@ function Dashboard({ user }: { user: User }) {
     customFrom,
     customTo
   );
-  const monthStart = `${today.slice(0, 7)}-01`;
-  const previousMonthTo = shiftCalendarDate(monthStart, -1);
-  const previousMonthStart = `${previousMonthTo.slice(0, 7)}-01`;
   const monthlyComparisonMode = range === "month" || range === "previousMonth";
-  const comparisonRange =
-    range === "month"
-      ? { from: previousMonthStart, to: previousMonthTo }
-      : { from: monthStart, to: today };
+  const monthlyComparisonDates = monthlyComparisonMode
+    ? dashboardMonthlyComparisonDates(range, today)
+    : undefined;
+  const monthStart = `${today.slice(0, 7)}-01`;
+  const comparisonRange = monthlyComparisonDates
+    ? {
+        from: monthlyComparisonDates.comparison.from,
+        to: monthlyComparisonDates.comparison.to,
+      }
+    : { from: monthStart, to: today };
   const comparisonAnalytics = trpc.analytics.dashboard.useQuery(
     comparisonRange,
     {
@@ -1239,22 +1239,27 @@ function Dashboard({ user }: { user: User }) {
   const metricsUnavailable =
     analytics.isLoading || analytics.isError || !validCustomRange;
   const totals = data?.totals;
-  const currentMonthAnalytics =
-    range === "month" ? data : comparisonAnalytics.data;
-  const currentMonthRows = currentMonthAnalytics?.byDay ?? [];
-  const previousMonthRows =
-    (range === "previousMonth"
-      ? data?.byDay
-      : comparisonAnalytics.data?.byDay) ?? [];
+  const currentMonthRows = data?.byDay ?? [];
+  const previousMonthRows = comparisonAnalytics.data?.byDay ?? [];
+  const chartSelectedMonthLabel = monthlyComparisonDates
+    ? new Date(
+        `${monthlyComparisonDates.selected.from}T12:00:00`
+      ).toLocaleDateString("pt-BR", { month: "long", year: "numeric" })
+    : "";
+  const chartComparisonMonthLabel = monthlyComparisonDates
+    ? new Date(
+        `${monthlyComparisonDates.comparison.from}T12:00:00`
+      ).toLocaleDateString("pt-BR", { month: "long", year: "numeric" })
+    : "";
   const monthlyComparisonChart =
-    monthlyComparisonMode && data
+    monthlyComparisonDates && data
       ? buildMonthlyRevenueComparison(
-          monthStart,
-          previousMonthStart,
-          today,
+          monthlyComparisonDates.selected.from,
+          monthlyComparisonDates.comparison.from,
+          monthlyComparisonDates.selected.asOf,
           currentMonthRows,
           previousMonthRows,
-          currentMonthAnalytics?.totals.todaySalesCents
+          range === "month" ? data.totals.todaySalesCents : undefined
         )
       : undefined;
   const monthLabel = new Date(`${monthStart}T12:00:00`).toLocaleDateString(
@@ -1505,7 +1510,7 @@ function Dashboard({ user }: { user: User }) {
             }
             subtitle={
               monthlyComparisonMode
-                ? "Mês atual até hoje × mês anterior completo · por dia do mês"
+                ? `${chartSelectedMonthLabel} × ${chartComparisonMonthLabel} · por dia do mês`
                 : "Vendas registradas no período selecionado"
             }
           />
@@ -1517,7 +1522,11 @@ function Dashboard({ user }: { user: User }) {
             </div>
           ) : chartHasData ? (
             monthlyComparisonChart ? (
-              <MonthlyRevenueChart data={monthlyComparisonChart} />
+              <MonthlyRevenueChart
+                data={monthlyComparisonChart}
+                selectedMonthLabel={chartSelectedMonthLabel}
+                comparisonMonthLabel={chartComparisonMonthLabel}
+              />
             ) : (
               <div className="chart-wrap">
                 <ResponsiveContainer width="100%" height="100%">

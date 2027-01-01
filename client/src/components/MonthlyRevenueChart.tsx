@@ -21,8 +21,12 @@ const axisMoney = (cents: number) =>
 
 export default function MonthlyRevenueChart({
   data,
+  selectedMonthLabel,
+  comparisonMonthLabel,
 }: {
   data: readonly MonthlyRevenueComparisonPoint[];
+  selectedMonthLabel: string;
+  comparisonMonthLabel: string;
 }) {
   const geometry = buildMonthlyRevenueChartGeometry(data);
   const { width, height } = MONTHLY_REVENUE_CHART;
@@ -52,7 +56,8 @@ export default function MonthlyRevenueChart({
               width: 10,
             }}
           />
-          Mês anterior: <strong>{money(geometry.previousTotal)}</strong>
+          {comparisonMonthLabel}:{" "}
+          <strong>{money(geometry.previousTotal)}</strong>
         </span>
         <span style={{ alignItems: "center", display: "inline-flex", gap: 7 }}>
           <i
@@ -64,7 +69,7 @@ export default function MonthlyRevenueChart({
               width: 10,
             }}
           />
-          Mês atual: <strong>{money(geometry.currentTotal)}</strong>
+          {selectedMonthLabel}: <strong>{money(geometry.currentTotal)}</strong>
         </span>
       </div>
       <div className="chart-wrap">
@@ -82,11 +87,12 @@ export default function MonthlyRevenueChart({
           }}
         >
           <title id="monthly-revenue-title">
-            Comparativo diário de faturamento
+            Comparativo diário de faturamento: {selectedMonthLabel} e{" "}
+            {comparisonMonthLabel}
           </title>
           <desc id="monthly-revenue-description">
-            Faturamento do mês anterior em área cinza clara e faturamento do mês
-            atual em azul.
+            Faturamento de {comparisonMonthLabel} em área cinza clara e
+            faturamento de {selectedMonthLabel} em azul.
           </desc>
 
           {geometry.previousAreaPath && (
@@ -157,10 +163,10 @@ export default function MonthlyRevenueChart({
               stroke="#fff"
               strokeWidth="1.5"
               tabIndex={0}
-              aria-label={`Dia ${point.day}, mês anterior: ${money(point.value)}`}
+              aria-label={`Dia ${point.day}, ${comparisonMonthLabel}: ${money(point.value)}`}
             >
               <title>
-                Dia {point.day} · Mês anterior: {money(point.value)}
+                Dia {point.day} · {comparisonMonthLabel}: {money(point.value)}
               </title>
             </circle>
           ))}
@@ -174,10 +180,10 @@ export default function MonthlyRevenueChart({
               stroke="#fff"
               strokeWidth="1.5"
               tabIndex={0}
-              aria-label={`Dia ${point.day}, mês atual: ${money(point.value)}`}
+              aria-label={`Dia ${point.day}, ${selectedMonthLabel}: ${money(point.value)}`}
             >
               <title>
-                Dia {point.day} · Mês atual: {money(point.value)}
+                Dia {point.day} · {selectedMonthLabel}: {money(point.value)}
               </title>
             </circle>
           ))}

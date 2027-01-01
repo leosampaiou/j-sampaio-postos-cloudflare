@@ -36,6 +36,19 @@ describe("buildMonthlyRevenueComparison", () => {
     });
   });
 
+  it("retains the current-month value when the month has only one elapsed day", () => {
+    const result = buildMonthlyRevenueComparison(
+      "2027-01-01",
+      "2026-12-01",
+      "2027-01-01",
+      [{ date: "2027-01-01", salesCents: 42_500 }],
+      [{ date: "2026-12-01", salesCents: 18_000 }]
+    );
+
+    expect(result[0].currentMonthSalesCents).toBe(42_500);
+    expect(result[1].currentMonthSalesCents).toBeNull();
+  });
+
   it("handles February in a leap year and leaves nonexistent dates blank", () => {
     const result = buildMonthlyRevenueComparison(
       "2024-03-01",

@@ -1302,6 +1302,10 @@ function Dashboard({ user }: { user: User }) {
           (point.previousMonthSalesCents ?? 0) > 0
       )
     : chart.length > 0;
+  const currentMonthPointCount =
+    monthlyComparisonChart?.filter(
+      point => point.currentMonthSalesCents !== null
+    ).length ?? 0;
   const shortage = totals?.shortageCents ?? 0;
   const periodLabel =
     (
@@ -1559,6 +1563,16 @@ function Dashboard({ user }: { user: User }) {
                         stroke="#183b78"
                         strokeWidth={2.5}
                         fill="url(#revenueFill)"
+                        dot={
+                          currentMonthPointCount === 1
+                            ? {
+                                r: 4,
+                                fill: "#183b78",
+                                stroke: "#fff",
+                                strokeWidth: 2,
+                              }
+                            : false
+                        }
                       />
                       <Line
                         type="monotone"

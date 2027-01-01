@@ -1709,8 +1709,8 @@ function Dashboard({ user }: { user: User }) {
                       data={pie}
                       dataKey="value"
                       nameKey="name"
-                      innerRadius={52}
-                      outerRadius={72}
+                      innerRadius="52%"
+                      outerRadius="78%"
                       paddingAngle={4}
                     >
                       {pie.map((entry, index) => (

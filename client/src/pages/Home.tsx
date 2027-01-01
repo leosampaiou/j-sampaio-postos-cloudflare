@@ -44,6 +44,7 @@ import {
   type ClosurePrintInput,
 } from "@/lib/closurePrint";
 import QueryError from "@/components/QueryError";
+import MonthlyRevenueChart from "@/components/MonthlyRevenueChart";
 import { exportReportXlsx } from "@/lib/reportExport";
 import {
   clearOfflineDraft,
@@ -59,7 +60,6 @@ import {
   AreaChart,
   CartesianGrid,
   Cell,
-  Legend,
   Line,
   Pie,
   PieChart,
@@ -1295,15 +1295,13 @@ function Dashboard({ user }: { user: User }) {
             ? "Litros vendidos ontem"
             : "Litros vendidos no período";
   const chart =
-    monthlyComparisonChart ??
     data?.byDay.map(row => ({
       ...row,
       label: new Date(`${row.date}T12:00:00`).toLocaleDateString("pt-BR", {
         day: "2-digit",
         month: "short",
       }),
-    })) ??
-    [];
+    })) ?? [];
   const chartUnavailable = metricsUnavailable;
   const chartHasData = monthlyComparisonChart
     ? monthlyComparisonChart.some(
@@ -1312,10 +1310,6 @@ function Dashboard({ user }: { user: User }) {
           (point.previousMonthSalesCents ?? 0) > 0
       )
     : chart.length > 0;
-  const currentMonthPointCount =
-    monthlyComparisonChart?.filter(
-      point => point.currentMonthSalesCents !== null
-    ).length ?? 0;
   const shortage = totals?.shortageCents ?? 0;
   const periodLabel =
     (
@@ -1522,82 +1516,59 @@ function Dashboard({ user }: { user: User }) {
                 : "Dados indisponíveis por falha na consulta."}
             </div>
           ) : chartHasData ? (
-            <div className="chart-wrap">
-              <ResponsiveContainer width="100%" height="100%">
-                <AreaChart
-                  data={chart}
-                  margin={{ top: 12, right: 8, left: 0, bottom: 0 }}
-                >
-                  <defs>
-                    <linearGradient
-                      id="revenueFill"
-                      x1="0"
-                      y1="0"
-                      x2="0"
-                      y2="1"
-                    >
-                      <stop offset="5%" stopColor="#183b78" stopOpacity={0.2} />
-                      <stop offset="95%" stopColor="#183b78" stopOpacity={0} />
-                    </linearGradient>
-                  </defs>
-                  <CartesianGrid
-                    strokeDasharray="3 3"
-                    vertical={false}
-                    stroke="#e9edf3"
-                  />
-                  <XAxis
-                    dataKey="label"
-                    axisLine={false}
-                    tickLine={false}
-                    tick={{ fontSize: 11, fill: "#7b8492" }}
-                  />
-                  <YAxis
-                    axisLine={false}
-                    tickLine={false}
-                    tick={{ fontSize: 10, fill: "#7b8492" }}
-                    tickFormatter={n => `R$${Math.round(n / 1000)}k`}
-                  />
-                  <Tooltip
-                    formatter={(v: any) => brl(Number(v))}
-                    contentStyle={{
-                      borderRadius: 12,
-                      border: "1px solid #e6eaf0",
-                    }}
-                  />
-                  {monthlyComparisonChart ? (
-                    <>
-                      <Area
-                        type="monotone"
-                        dataKey="previousMonthSalesCents"
-                        name="Mês anterior"
-                        stroke="#b8c0cc"
-                        strokeWidth={1.5}
-                        fill="#d9dde4"
-                        fillOpacity={0.55}
-                        dot={false}
-                        activeDot={{ r: 4 }}
-                      />
-                      <Area
-                        type="monotone"
-                        dataKey="currentMonthSalesCents"
-                        name="Mês atual"
-                        stroke="#183b78"
-                        strokeWidth={2.5}
-                        fill="url(#revenueFill)"
-                        dot={
-                          currentMonthPointCount === 1
-                            ? {
-                                r: 4,
-                                fill: "#183b78",
-                                stroke: "#fff",
-                                strokeWidth: 2,
-                              }
-                            : false
-                        }
-                      />
-                      <Legend verticalAlign="top" align="right" />
-                    </>
-                  ) : (
+            monthlyComparisonChart ? (
+              <MonthlyRevenueChart data={monthlyComparisonChart} />
+            ) : (
+              <div className="chart-wrap">
+                <ResponsiveContainer width="100%" height="100%">
+                  <AreaChart
+                    data={chart}
+                    margin={{ top: 12, right: 8, left: 0, bottom: 0 }}
+                  >
+                    <defs>
+                      <linearGradient
+                        id="revenueFill"
+                        x1="0"
+                        y1="0"
+                        x2="0"
+                        y2="1"
+                      >
+                        <stop
+                          offset="5%"
+                          stopColor="#183b78"
+                          stopOpacity={0.2}
+                        />
+                        <stop
+                          offset="95%"
+                          stopColor="#183b78"
+                          stopOpacity={0}
+                        />
+                      </linearGradient>
+                    </defs>
+                    <CartesianGrid
+                      strokeDasharray="3 3"
+                      vertical={false}
+                      stroke="#e9edf3"
+                    />
+                    <XAxis
+                      dataKey="label"
+                      axisLine={false}
+                      tickLine={false}
+                      tick={{ fontSize: 11, fill: "#7b8492" }}
+                    />
+                    <YAxis
+                      axisLine={false}
+                      tickLine={false}
+                      tick={{ fontSize: 10, fill: "#7b8492" }}
+                      tickFormatter={n => `R$${Math.round(n / 1000)}k`}
+                    />
+                    <Tooltip
+                      formatter={(v: any) => brl(Number(v))}
+                      contentStyle={{
+                        borderRadius: 12,
+                        border: "1px solid #e6eaf0",
+                      }}
+                    />
                     <Area
                       type="monotone"
                       dataKey="salesCents"
@@ -1606,10 +1577,10 @@ function Dashboard({ user }: { user: User }) {
                       strokeWidth={2.5}
                       fill="url(#revenueFill)"
                     />
-                  )}
-                </AreaChart>
-              </ResponsiveContainer>
-            </div>
+                  </AreaChart>
+                </ResponsiveContainer>
+              </div>
+            )
           ) : (
             <EmptyPanel
               icon={Activity}

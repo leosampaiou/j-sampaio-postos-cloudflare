@@ -30,7 +30,8 @@ export function buildMonthlyRevenueComparison(
   previousMonthStart: string,
   asOfDate: string,
   currentMonthRows: readonly DailyRevenue[],
-  previousMonthRows: readonly DailyRevenue[]
+  previousMonthRows: readonly DailyRevenue[],
+  currentDaySalesCents?: number
 ): MonthlyRevenueComparisonPoint[] {
   const currentMonth = currentMonthStart.slice(0, 7);
   const previousMonth = previousMonthStart.slice(0, 7);
@@ -43,6 +44,13 @@ export function buildMonthlyRevenueComparison(
   const lastDay = Math.max(currentThroughDay, previousMonthDays);
   const currentByDay = totalsByDay(currentMonthRows, currentMonth);
   const previousByDay = totalsByDay(previousMonthRows, previousMonth);
+  if (
+    currentDaySalesCents !== undefined &&
+    Number.isFinite(currentDaySalesCents) &&
+    currentDaySalesCents >= 0
+  ) {
+    currentByDay.set(currentThroughDay, currentDaySalesCents);
+  }
 
   return Array.from({ length: lastDay }, (_, index) => {
     const day = index + 1;

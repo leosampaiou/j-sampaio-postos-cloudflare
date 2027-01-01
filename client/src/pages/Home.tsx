@@ -1230,8 +1230,9 @@ function Dashboard({ user }: { user: User }) {
   const metricsUnavailable =
     analytics.isLoading || analytics.isError || !validCustomRange;
   const totals = data?.totals;
-  const currentMonthRows =
-    range === "month" ? data?.byDay : comparisonAnalytics.data?.byDay;
+  const currentMonthAnalytics =
+    range === "month" ? data : comparisonAnalytics.data;
+  const currentMonthRows = currentMonthAnalytics?.byDay;
   const previousMonthRows =
     range === "previousMonth" ? data?.byDay : comparisonAnalytics.data?.byDay;
   const monthlyComparisonChart =
@@ -1241,7 +1242,8 @@ function Dashboard({ user }: { user: User }) {
           previousMonthStart,
           today,
           currentMonthRows,
-          previousMonthRows
+          previousMonthRows,
+          currentMonthAnalytics?.totals.todaySalesCents
         )
       : undefined;
   const monthLabel = new Date(`${monthStart}T12:00:00`).toLocaleDateString(

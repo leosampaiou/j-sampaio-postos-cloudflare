@@ -49,6 +49,19 @@ describe("buildMonthlyRevenueComparison", () => {
     expect(result[1].currentMonthSalesCents).toBeNull();
   });
 
+  it("uses today's dashboard total when the daily series omits or undercounts today", () => {
+    const result = buildMonthlyRevenueComparison(
+      "2027-01-01",
+      "2026-12-01",
+      "2027-01-01",
+      [],
+      [{ date: "2026-12-01", salesCents: 18_000 }],
+      42_500
+    );
+
+    expect(result[0].currentMonthSalesCents).toBe(42_500);
+  });
+
   it("handles February in a leap year and leaves nonexistent dates blank", () => {
     const result = buildMonthlyRevenueComparison(
       "2024-03-01",

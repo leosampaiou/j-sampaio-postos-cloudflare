@@ -62,6 +62,26 @@ describe("buildMonthlyRevenueComparison", () => {
     expect(result[0].currentMonthSalesCents).toBe(42_500);
   });
 
+  it("keeps the available month visible while the comparison query has no rows", () => {
+    const currentOnly = buildMonthlyRevenueComparison(
+      "2027-01-01",
+      "2026-12-01",
+      "2027-01-03",
+      [{ date: "2027-01-03", salesCents: 27_500 }],
+      []
+    );
+    const previousOnly = buildMonthlyRevenueComparison(
+      "2027-01-01",
+      "2026-12-01",
+      "2027-01-03",
+      [],
+      [{ date: "2026-12-03", salesCents: 19_000 }]
+    );
+
+    expect(currentOnly[2].currentMonthSalesCents).toBe(27_500);
+    expect(previousOnly[2].previousMonthSalesCents).toBe(19_000);
+  });
+
   it("handles February in a leap year and leaves nonexistent dates blank", () => {
     const result = buildMonthlyRevenueComparison(
       "2024-03-01",

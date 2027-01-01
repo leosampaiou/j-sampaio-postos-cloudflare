@@ -1241,11 +1241,13 @@ function Dashboard({ user }: { user: User }) {
   const totals = data?.totals;
   const currentMonthAnalytics =
     range === "month" ? data : comparisonAnalytics.data;
-  const currentMonthRows = currentMonthAnalytics?.byDay;
+  const currentMonthRows = currentMonthAnalytics?.byDay ?? [];
   const previousMonthRows =
-    range === "previousMonth" ? data?.byDay : comparisonAnalytics.data?.byDay;
+    (range === "previousMonth"
+      ? data?.byDay
+      : comparisonAnalytics.data?.byDay) ?? [];
   const monthlyComparisonChart =
-    monthlyComparisonMode && currentMonthRows && previousMonthRows
+    monthlyComparisonMode && data
       ? buildMonthlyRevenueComparison(
           monthStart,
           previousMonthStart,
@@ -1302,10 +1304,7 @@ function Dashboard({ user }: { user: User }) {
       }),
     })) ??
     [];
-  const chartUnavailable =
-    metricsUnavailable ||
-    (monthlyComparisonMode &&
-      (comparisonAnalytics.isLoading || comparisonAnalytics.isError));
+  const chartUnavailable = metricsUnavailable;
   const chartHasData = monthlyComparisonChart
     ? monthlyComparisonChart.some(
         point =>
@@ -1565,8 +1564,19 @@ function Dashboard({ user }: { user: User }) {
                       border: "1px solid #e6eaf0",
                     }}
                   />
-                  {monthlyComparisonMode ? (
+                  {monthlyComparisonChart ? (
                     <>
+                      <Area
+                        type="monotone"
+                        dataKey="previousMonthSalesCents"
+                        name="Mês anterior"
+                        stroke="#b8c0cc"
+                        strokeWidth={1.5}
+                        fill="#d9dde4"
+                        fillOpacity={0.55}
+                        dot={false}
+                        activeDot={{ r: 4 }}
+                      />
                       <Area
                         type="monotone"
                         dataKey="currentMonthSalesCents"
@@ -1584,15 +1594,6 @@ function Dashboard({ user }: { user: User }) {
                               }
                             : false
                         }
-                      />
-                      <Line
-                        type="monotone"
-                        dataKey="previousMonthSalesCents"
-                        name="Mês anterior"
-                        stroke="#b8c0cc"
-                        strokeWidth={2}
-                        dot={false}
-                        activeDot={{ r: 4 }}
                       />
                       <Legend verticalAlign="top" align="right" />
                     </>

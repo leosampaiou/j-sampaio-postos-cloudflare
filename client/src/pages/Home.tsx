@@ -1,11 +1,7 @@
 import { useEffect, useMemo, useRef, useState, type FormEvent } from "react";
 import { Link, useLocation } from "wouter";
 import { trpc } from "@/lib/trpc";
-import {
-  businessDateInSaoPaulo,
-  lastDayOfMonth,
-  shiftCalendarDate,
-} from "@shared/businessDate";
+import { businessDateInSaoPaulo, lastDayOfMonth } from "@shared/businessDate";
 import {
   dashboardRangeDates,
   type DashboardRange,
@@ -1140,10 +1136,6 @@ function Dashboard({ user }: { user: User }) {
     customTo
   );
   const monthStart = `${today.slice(0, 7)}-01`;
-  const summaryAnalytics = trpc.analytics.dashboard.useQuery(
-    { from: monthStart, to: today },
-    { enabled: user.role !== "frentista", retry: false }
-  );
   const analytics = trpc.analytics.dashboard.useQuery(
     { from, to },
     {
@@ -1216,17 +1208,43 @@ function Dashboard({ user }: { user: User }) {
   const metricsUnavailable =
     analytics.isLoading || analytics.isError || !validCustomRange;
   const totals = data?.totals;
-  const summaryTotals = summaryAnalytics.data?.totals;
-  const summaryUnavailable =
-    summaryAnalytics.isLoading || summaryAnalytics.isError;
-  const displaySummaryMoney = (value?: number) =>
-    summaryUnavailable ? "—" : brl(value ?? 0);
-  const displaySummaryLiters = (value?: number) =>
-    summaryUnavailable ? "—" : liters(value ?? 0);
   const monthLabel = new Date(`${monthStart}T12:00:00`).toLocaleDateString(
     "pt-BR",
     { month: "long", year: "numeric" }
   );
+  const periodTitle = (
+    {
+      today: "Hoje",
+      yesterday: "Ontem",
+      "7": "Últimos 7 dias",
+      "30": "Últimos 30 dias",
+      month: "Este mês",
+      previousMonth: "Mês anterior",
+      custom: "Período selecionado",
+    } as Record<DashboardRange, string>
+  )[range];
+  const periodDates =
+    range === "month" ? monthLabel : `${dateLabel(from)} a ${dateLabel(to)}`;
+  const periodSalesLabel =
+    range === "month"
+      ? "Faturamento do mês"
+      : range === "previousMonth"
+        ? "Faturamento do mês anterior"
+        : range === "today"
+          ? "Faturamento de hoje"
+          : range === "yesterday"
+            ? "Faturamento de ontem"
+            : "Faturamento no período";
+  const periodLitersLabel =
+    range === "month"
+      ? "Litros vendidos no mês"
+      : range === "previousMonth"
+        ? "Litros vendidos no mês anterior"
+        : range === "today"
+          ? "Litros vendidos hoje"
+          : range === "yesterday"
+            ? "Litros vendidos ontem"
+            : "Litros vendidos no período";
   const chart =
     data?.byDay.map(row => ({
       ...row,
@@ -1269,7 +1287,7 @@ function Dashboard({ user }: { user: User }) {
       <PageHeading
         eyebrow="PAINEL DE OPERAÇÃO"
         title="Visão geral"
-        description="Acompanhe o faturamento e os litros vendidos neste mês e hoje. Os gráficos abaixo podem ser filtrados por período."
+        description="Selecione um período para atualizar os indicadores e gráficos desta Home. O faturamento e os litros do período aparecem primeiro; os dados de hoje ficam logo abaixo."
         action={
           <div className="heading-actions">
             <Label htmlFor="dashboard-range" className="sr-only">
@@ -1294,7 +1312,6 @@ function Dashboard({ user }: { user: User }) {
               title="Atualizar"
               aria-label="Atualizar indicadores"
               onClick={() => {
-                void summaryAnalytics.refetch();
                 void analytics.refetch();
               }}
               disabled={!validCustomRange}
@@ -1304,15 +1321,9 @@ function Dashboard({ user }: { user: User }) {
           </div>
         }
       />
-      {summaryAnalytics.isError && (
-        <QueryError
-          message="Não foi possível carregar os valores do mês e de hoje. Tente novamente."
-          retry={() => summaryAnalytics.refetch()}
-        />
-      )}
       {analytics.isError && (
         <QueryError
-          message="Não foi possível carregar os gráficos do período. Tente novamente."
+          message="Não foi possível carregar os indicadores e gráficos do período. Tente novamente."
           retry={() => analytics.refetch()}
         />
       )}
@@ -1352,47 +1363,57 @@ function Dashboard({ user }: { user: User }) {
           aria-labelledby="metrics-period-title"
         >
           <div className="dashboard-metric-heading">
-            <h2 id="metrics-period-title">Este mês</h2>
-            <span>{monthLabel}</span>
+            <h2 id="metrics-period-title">{periodTitle}</h2>
+            <span>{periodDates}</span>
           </div>
           <div className="stats-grid">
             <StatCard
-              label="Faturamento do mês"
-              value={displaySummaryMoney(summaryTotals?.monthSalesCents)}
+              label={periodSalesLabel}
+              value={
+                metricsUnavailable ? "—" : brl(totals?.monthSalesCents ?? 0)
+              }
               icon={Wallet}
               tone="yellow"
             />
             <StatCard
-              label="Litros vendidos no mês"
-              value={displaySummaryLiters(summaryTotals?.monthLiters)}
+              label={periodLitersLabel}
+              value={
+                metricsUnavailable ? "—" : liters(totals?.monthLiters ?? 0)
+              }
               icon={Fuel}
               tone="blue"
             />
           </div>
         </section>
-        <section
-          className="dashboard-metric-group"
-          aria-labelledby="metrics-today-title"
-        >
-          <div className="dashboard-metric-heading">
-            <h2 id="metrics-today-title">Hoje</h2>
-            <span>{dateLabel(today)}</span>
-          </div>
-          <div className="stats-grid">
-            <StatCard
-              label="Faturamento do dia"
-              value={displaySummaryMoney(summaryTotals?.todaySalesCents)}
-              icon={Banknote}
-              tone="navy"
-            />
-            <StatCard
-              label="Litros vendidos hoje"
-              value={displaySummaryLiters(summaryTotals?.todayLiters)}
-              icon={Fuel}
-              tone="blue"
-            />
-          </div>
-        </section>
+        {range !== "today" && (
+          <section
+            className="dashboard-metric-group"
+            aria-labelledby="metrics-today-title"
+          >
+            <div className="dashboard-metric-heading">
+              <h2 id="metrics-today-title">Hoje</h2>
+              <span>{dateLabel(today)}</span>
+            </div>
+            <div className="stats-grid">
+              <StatCard
+                label="Faturamento do dia"
+                value={
+                  metricsUnavailable ? "—" : brl(totals?.todaySalesCents ?? 0)
+                }
+                icon={Banknote}
+                tone="navy"
+              />
+              <StatCard
+                label="Litros vendidos hoje"
+                value={
+                  metricsUnavailable ? "—" : liters(totals?.todayLiters ?? 0)
+                }
+                icon={Fuel}
+                tone="blue"
+              />
+            </div>
+          </section>
+        )}
       </div>
       <section
         className="balance-highlight"
@@ -1409,44 +1430,12 @@ function Dashboard({ user }: { user: User }) {
           <ArrowRight size={15} aria-hidden="true" />
         </Link>
       </section>
-      {range !== "month" && range !== "today" && (
-        <section
-          className="selected-period-summary"
-          aria-label={`Resumo do período selecionado: ${periodLabel}`}
-        >
-          <div className="selected-period-heading">
-            <span className="eyebrow">RESUMO DO PERÍODO</span>
-            <strong>{periodLabel}</strong>
-          </div>
-          <div className="selected-period-values">
-            <div>
-              <span>Faturamento</span>
-              <strong>
-                {metricsUnavailable ? "—" : brl(totals?.monthSalesCents ?? 0)}
-              </strong>
-            </div>
-            <div>
-              <span>Litros vendidos</span>
-              <strong>
-                {metricsUnavailable ? "—" : liters(totals?.monthLiters ?? 0)}
-              </strong>
-            </div>
-          </div>
-          <p className="selected-period-note">
-            {metricsUnavailable
-              ? analytics.isLoading
-                ? "Carregando vendas do período…"
-                : "Dados indisponíveis para este período."
-              : "Combina vendas de produtos registradas com fechamentos finalizados."}
-          </p>
-        </section>
-      )}
       <TankStockOverview />
       <div className="dashboard-grid">
         <section className="panel chart-panel">
           <SectionTitle
             title="Evolução do faturamento"
-            subtitle="Fechamentos finalizados no período"
+            subtitle="Vendas registradas no período selecionado"
           />
           {metricsUnavailable ? (
             <div className="query-data-state" role="status">

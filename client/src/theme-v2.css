@@ -2735,66 +2735,7 @@ img {
   grid-template-columns: minmax(0, 1fr);
 }
 
-.redesign-shell .management-dashboard .selected-period-summary {
-  display: grid;
-  grid-template-columns: minmax(0, 1fr) minmax(260px, 1.2fr);
-  align-items: center;
-  gap: 8px 20px;
-  margin: 0 0 18px;
-  padding: 14px 16px;
-  border: 1px solid rgba(24, 59, 120, 0.14);
-  border-radius: 16px;
-  background: linear-gradient(110deg, rgba(24, 59, 120, 0.04), #fff 70%);
-}
-
-.redesign-shell .selected-period-heading {
-  display: grid;
-  gap: 4px;
-}
-
-.redesign-shell .selected-period-heading > strong {
-  color: #26354b;
-  font-size: 0.92rem;
-  font-weight: 650;
-  text-transform: capitalize;
-}
-
-.redesign-shell .selected-period-values {
-  display: grid;
-  grid-template-columns: repeat(2, minmax(0, 1fr));
-  gap: 10px 18px;
-}
-
-.redesign-shell .selected-period-values > div {
-  display: grid;
-  gap: 3px;
-  min-width: 0;
-}
-
-.redesign-shell .selected-period-values span,
-.redesign-shell .selected-period-note {
-  color: #737f90;
-  font-size: 0.72rem;
-}
-
-.redesign-shell .selected-period-values strong {
-  color: #173b7a;
-  font-size: 1.12rem;
-  font-weight: 720;
-}
-
-.redesign-shell .selected-period-note {
-  grid-column: 1 / -1;
-  margin: 0;
-}
-
 @media (max-width: 640px) {
-  .redesign-shell .management-dashboard .selected-period-summary {
-    grid-template-columns: minmax(0, 1fr);
-    gap: 10px;
-    padding: 13px;
-  }
-
   .redesign-shell .management-dashboard .balance-highlight {
     grid-template-columns: minmax(0, 1fr) auto;
     gap: 8px 12px;
@@ -2824,10 +2765,6 @@ img {
 
   .redesign-shell .management-dashboard .dashboard-metric-group .stat-card {
     min-height: 88px;
-  }
-
-  .redesign-shell .selected-period-values {
-    grid-template-columns: minmax(0, 1fr);
   }
 
   .redesign-shell .sale-flow-card {

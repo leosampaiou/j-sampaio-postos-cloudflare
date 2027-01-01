@@ -1,11 +1,16 @@
 import { useEffect, useMemo, useRef, useState, type FormEvent } from "react";
 import { Link, useLocation } from "wouter";
 import { trpc } from "@/lib/trpc";
-import { businessDateInSaoPaulo, lastDayOfMonth } from "@shared/businessDate";
+import {
+  businessDateInSaoPaulo,
+  lastDayOfMonth,
+  shiftCalendarDate,
+} from "@shared/businessDate";
 import {
   dashboardRangeDates,
   type DashboardRange,
 } from "@shared/dashboardPeriod";
+import { buildMonthlyRevenueComparison } from "@shared/monthlyRevenueComparison";
 import { parseCurrencyCents } from "@shared/currency";
 import { formatCpf, normalizeCpf } from "@shared/cpf";
 import { calculateSalaryReceiptAmounts } from "@shared/salaryReceipt";
@@ -54,6 +59,7 @@ import {
   BarChart,
   CartesianGrid,
   Cell,
+  Legend,
   Line,
   Pie,
   PieChart,
@@ -1136,6 +1142,22 @@ function Dashboard({ user }: { user: User }) {
     customTo
   );
   const monthStart = `${today.slice(0, 7)}-01`;
+  const previousMonthTo = shiftCalendarDate(monthStart, -1);
+  const previousMonthStart = `${previousMonthTo.slice(0, 7)}-01`;
+  const monthlyComparisonMode = range === "month" || range === "previousMonth";
+  const comparisonRange =
+    range === "month"
+      ? { from: previousMonthStart, to: previousMonthTo }
+      : { from: monthStart, to: today };
+  const comparisonAnalytics = trpc.analytics.dashboard.useQuery(
+    comparisonRange,
+    {
+      enabled: user.role !== "frentista" && monthlyComparisonMode,
+      retry: false,
+      staleTime: 0,
+      refetchOnWindowFocus: "always",
+    }
+  );
   const analytics = trpc.analytics.dashboard.useQuery(
     { from, to },
     {
@@ -1208,6 +1230,20 @@ function Dashboard({ user }: { user: User }) {
   const metricsUnavailable =
     analytics.isLoading || analytics.isError || !validCustomRange;
   const totals = data?.totals;
+  const currentMonthRows =
+    range === "month" ? data?.byDay : comparisonAnalytics.data?.byDay;
+  const previousMonthRows =
+    range === "previousMonth" ? data?.byDay : comparisonAnalytics.data?.byDay;
+  const monthlyComparisonChart =
+    monthlyComparisonMode && currentMonthRows && previousMonthRows
+      ? buildMonthlyRevenueComparison(
+          monthStart,
+          previousMonthStart,
+          today,
+          currentMonthRows,
+          previousMonthRows
+        )
+      : undefined;
   const monthLabel = new Date(`${monthStart}T12:00:00`).toLocaleDateString(
     "pt-BR",
     { month: "long", year: "numeric" }
@@ -1246,13 +1282,26 @@ function Dashboard({ user }: { user: User }) {
             ? "Litros vendidos ontem"
             : "Litros vendidos no período";
   const chart =
+    monthlyComparisonChart ??
     data?.byDay.map(row => ({
       ...row,
       label: new Date(`${row.date}T12:00:00`).toLocaleDateString("pt-BR", {
         day: "2-digit",
         month: "short",
       }),
-    })) ?? [];
+    })) ??
+    [];
+  const chartUnavailable =
+    metricsUnavailable ||
+    (monthlyComparisonMode &&
+      (comparisonAnalytics.isLoading || comparisonAnalytics.isError));
+  const chartHasData = monthlyComparisonChart
+    ? monthlyComparisonChart.some(
+        point =>
+          (point.currentMonthSalesCents ?? 0) > 0 ||
+          (point.previousMonthSalesCents ?? 0) > 0
+      )
+    : chart.length > 0;
   const shortage = totals?.shortageCents ?? 0;
   const periodLabel =
     (
@@ -1313,6 +1362,7 @@ function Dashboard({ user }: { user: User }) {
               aria-label="Atualizar indicadores"
               onClick={() => {
                 void analytics.refetch();
+                if (monthlyComparisonMode) void comparisonAnalytics.refetch();
               }}
               disabled={!validCustomRange}
             >
@@ -1325,6 +1375,12 @@ function Dashboard({ user }: { user: User }) {
         <QueryError
           message="Não foi possível carregar os indicadores e gráficos do período. Tente novamente."
           retry={() => analytics.refetch()}
+        />
+      )}
+      {monthlyComparisonMode && comparisonAnalytics.isError && (
+        <QueryError
+          message="Não foi possível carregar os dados do mês comparativo. Tente novamente."
+          retry={() => comparisonAnalytics.refetch()}
         />
       )}
       {range === "custom" && (
@@ -1434,16 +1490,24 @@ function Dashboard({ user }: { user: User }) {
       <div className="dashboard-grid">
         <section className="panel chart-panel">
           <SectionTitle
-            title="Evolução do faturamento"
-            subtitle="Vendas registradas no período selecionado"
+            title={
+              monthlyComparisonMode
+                ? "Comparativo de faturamento"
+                : "Evolução do faturamento"
+            }
+            subtitle={
+              monthlyComparisonMode
+                ? "Mês atual até hoje × mês anterior completo · por dia do mês"
+                : "Vendas registradas no período selecionado"
+            }
           />
-          {metricsUnavailable ? (
+          {chartUnavailable ? (
             <div className="query-data-state" role="status">
-              {analytics.isLoading
+              {analytics.isLoading || comparisonAnalytics.isLoading
                 ? "Carregando dados do período…"
                 : "Dados indisponíveis por falha na consulta."}
             </div>
-          ) : chart.length ? (
+          ) : chartHasData ? (
             <div className="chart-wrap">
               <ResponsiveContainer width="100%" height="100%">
                 <AreaChart
@@ -1486,22 +1550,53 @@ function Dashboard({ user }: { user: User }) {
                       border: "1px solid #e6eaf0",
                     }}
                   />
-                  <Area
-                    type="monotone"
-                    dataKey="salesCents"
-                    name="Faturamento"
-                    stroke="#183b78"
-                    strokeWidth={2.5}
-                    fill="url(#revenueFill)"
-                  />
+                  {monthlyComparisonMode ? (
+                    <>
+                      <Area
+                        type="monotone"
+                        dataKey="currentMonthSalesCents"
+                        name="Mês atual"
+                        stroke="#183b78"
+                        strokeWidth={2.5}
+                        fill="url(#revenueFill)"
+                      />
+                      <Line
+                        type="monotone"
+                        dataKey="previousMonthSalesCents"
+                        name="Mês anterior"
+                        stroke="#b8c0cc"
+                        strokeWidth={2}
+                        dot={false}
+                        activeDot={{ r: 4 }}
+                      />
+                      <Legend verticalAlign="top" align="right" />
+                    </>
+                  ) : (
+                    <Area
+                      type="monotone"
+                      dataKey="salesCents"
+                      name="Faturamento"
+                      stroke="#183b78"
+                      strokeWidth={2.5}
+                      fill="url(#revenueFill)"
+                    />
+                  )}
                 </AreaChart>
               </ResponsiveContainer>
             </div>
           ) : (
             <EmptyPanel
               icon={Activity}
-              title="Sem fechamentos no período"
-              detail="Não há fechamentos finalizados nem vendas de produtos registradas neste período."
+              title={
+                monthlyComparisonMode
+                  ? "Sem vendas nos meses comparados"
+                  : "Sem vendas no período"
+              }
+              detail={
+                monthlyComparisonMode
+                  ? "Não há vendas registradas no mês atual nem no mês anterior."
+                  : "Não há fechamentos finalizados nem vendas de produtos registradas neste período."
+              }
             />
           )}
         </section>

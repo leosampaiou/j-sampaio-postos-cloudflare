@@ -1,0 +1,58 @@
+import { describe, expect, it } from "vitest";
+import { buildMonthlyRevenueComparison } from "./monthlyRevenueComparison";
+
+describe("buildMonthlyRevenueComparison", () => {
+  it("aligns the current month through today against all days of the previous month", () => {
+    const result = buildMonthlyRevenueComparison(
+      "2027-01-01",
+      "2026-12-01",
+      "2027-01-15",
+      [
+        { date: "2027-01-01", salesCents: 10_000 },
+        { date: "2027-01-03", salesCents: 5_000 },
+      ],
+      [
+        { date: "2026-12-01", salesCents: 8_000 },
+        { date: "2026-12-31", salesCents: 12_000 },
+      ]
+    );
+
+    expect(result).toHaveLength(31);
+    expect(result[0]).toEqual({
+      day: 1,
+      label: "01",
+      currentMonthSalesCents: 10_000,
+      previousMonthSalesCents: 8_000,
+    });
+    expect(result[1].currentMonthSalesCents).toBe(0);
+    expect(result[2].currentMonthSalesCents).toBe(5_000);
+    expect(result[14].currentMonthSalesCents).toBe(0);
+    expect(result[15].currentMonthSalesCents).toBeNull();
+    expect(result[30]).toEqual({
+      day: 31,
+      label: "31",
+      currentMonthSalesCents: null,
+      previousMonthSalesCents: 12_000,
+    });
+  });
+
+  it("handles February in a leap year and leaves nonexistent dates blank", () => {
+    const result = buildMonthlyRevenueComparison(
+      "2024-03-01",
+      "2024-02-01",
+      "2024-03-31",
+      [],
+      []
+    );
+
+    expect(result).toHaveLength(31);
+    expect(result[28].previousMonthSalesCents).toBe(0);
+    expect(result[29].previousMonthSalesCents).toBeNull();
+    expect(result[30]).toEqual({
+      day: 31,
+      label: "31",
+      currentMonthSalesCents: 0,
+      previousMonthSalesCents: null,
+    });
+  });
+});

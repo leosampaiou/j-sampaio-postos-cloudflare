@@ -20,6 +20,7 @@ import {
   isValidCalendarDate,
 } from "../shared/businessDate";
 import { calculateClosureDifferenceCents } from "../shared/closureFinancials";
+import { aggregateDashboardRevenue } from "../shared/dashboardRevenue";
 import { billableClosureLiters } from "../shared/inventory";
 import { isValidCpf, normalizeCpf } from "../shared/cpf";
 import {
@@ -2529,6 +2530,8 @@ const analyticsRouter = router({
       validatePeriod(input?.from, input?.to);
       const db = ctx.db;
       const businessToday = businessDateInSaoPaulo();
+      const start = input?.from ?? businessToday;
+      const end = input?.to ?? businessToday;
       const cond = [
         eq(closures.unitId, ctx.user.unitId),
         eq(closures.status, "finalizado" as const),
@@ -2536,33 +2539,62 @@ const analyticsRouter = router({
       ];
       if (input?.from) cond.push(gte(closures.closureDate, input.from));
       if (input?.to) cond.push(lte(closures.closureDate, input.to));
-      const [rows, today] = await Promise.all([
-        db
-          .select()
-          .from(closures)
-          .where(and(...cond))
-          .orderBy(asc(closures.closureDate)),
-        db
-          .select()
-          .from(closures)
-          .where(
-            and(
-              eq(closures.unitId, ctx.user.unitId),
-              eq(closures.status, "finalizado"),
-              isNull(closures.deletedAt),
-              eq(closures.closureDate, businessToday)
+      const [rows, today, periodProductSales, todayProductSales] =
+        await Promise.all([
+          db
+            .select()
+            .from(closures)
+            .where(and(...cond))
+            .orderBy(asc(closures.closureDate)),
+          db
+            .select()
+            .from(closures)
+            .where(
+              and(
+                eq(closures.unitId, ctx.user.unitId),
+                eq(closures.status, "finalizado"),
+                isNull(closures.deletedAt),
+                eq(closures.closureDate, businessToday)
+              )
+            ),
+          db
+            .select({
+              closureId: productSales.closureId,
+              closureDate: productSales.closureDate,
+              totalCents: productSales.totalCents,
+            })
+            .from(productSales)
+            .where(
+              and(
+                eq(productSales.unitId, ctx.user.unitId),
+                isNull(productSales.canceledAt),
+                gte(productSales.closureDate, start),
+                lte(productSales.closureDate, end)
+              )
             )
-          ),
-      ]);
-      const start = input?.from ?? businessToday;
-      const end = input?.to ?? businessToday;
+            .orderBy(asc(productSales.closureDate)),
+          db
+            .select({
+              closureId: productSales.closureId,
+              closureDate: productSales.closureDate,
+              totalCents: productSales.totalCents,
+            })
+            .from(productSales)
+            .where(
+              and(
+                eq(productSales.unitId, ctx.user.unitId),
+                isNull(productSales.canceledAt),
+                eq(productSales.closureDate, businessToday)
+              )
+            ),
+        ]);
       const all = rows.filter(
         r => r.closureDate >= start && r.closureDate <= end
       );
-      const total = (
-        arr: typeof rows,
-        key: "salesCents" | "productSalesCents" | "receivedCents"
-      ) => arr.reduce((sum, r) => sum + r[key], 0);
+      const total = (arr: typeof rows, key: "receivedCents") =>
+        arr.reduce((sum, r) => sum + r[key], 0);
+      const periodRevenue = aggregateDashboardRevenue(all, periodProductSales);
+      const todayRevenue = aggregateDashboardRevenue(today, todayProductSales);
       const nozzles = all.length
         ? await db
             .select({
@@ -2649,13 +2681,6 @@ const analyticsRouter = router({
             isNull(closures.deletedAt)
           )
         );
-      const byDay = new Map<string, number>();
-      all.forEach(r =>
-        byDay.set(
-          r.closureDate,
-          (byDay.get(r.closureDate) ?? 0) + r.salesCents + r.productSalesCents
-        )
-      );
       const fuelStats = {
         gasolina_comum: { liters: 0, valueCents: 0 },
         diesel_s10: { liters: 0, valueCents: 0 },
@@ -2687,12 +2712,10 @@ const analyticsRouter = router({
       const netCashBalanceCents = surplusCents - shortageCents;
       return {
         totals: {
-          todaySalesCents:
-            total(today, "salesCents") + total(today, "productSalesCents"),
-          monthSalesCents:
-            total(all, "salesCents") + total(all, "productSalesCents"),
-          todayProductSalesCents: total(today, "productSalesCents"),
-          monthProductSalesCents: total(all, "productSalesCents"),
+          todaySalesCents: todayRevenue.salesCents,
+          monthSalesCents: periodRevenue.salesCents,
+          todayProductSalesCents: todayRevenue.productSalesCents,
+          monthProductSalesCents: periodRevenue.productSalesCents,
           todayReceivedCents: total(today, "receivedCents"),
           monthReceivedCents: total(all, "receivedCents"),
           monthLiters:
@@ -2711,7 +2734,7 @@ const analyticsRouter = router({
           shortageCents,
           netCashBalanceCents,
         },
-        byDay: [...byDay].map(([date, salesCents]) => ({ date, salesCents })),
+        byDay: periodRevenue.byDay,
         fuelStats,
         paymentStats,
         shifts: shifts.map(shift => ({

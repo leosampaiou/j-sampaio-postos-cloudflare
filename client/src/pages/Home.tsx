@@ -6,6 +6,10 @@ import {
   lastDayOfMonth,
   shiftCalendarDate,
 } from "@shared/businessDate";
+import {
+  dashboardRangeDates,
+  type DashboardRange,
+} from "@shared/dashboardPeriod";
 import { parseCurrencyCents } from "@shared/currency";
 import { formatCpf, normalizeCpf } from "@shared/cpf";
 import { calculateSalaryReceiptAmounts } from "@shared/salaryReceipt";
@@ -402,13 +406,22 @@ export default function Home({
     };
     const on = () => {
         setOnline(true);
+        if ("serviceWorker" in navigator) {
+          void navigator.serviceWorker
+            .getRegistration()
+            .then(registration => registration?.update())
+            .catch(() => {});
+        }
         void syncQueued();
       },
       off = () => setOnline(false);
     window.addEventListener("online", on);
     window.addEventListener("offline", off);
     if ("serviceWorker" in navigator)
-      navigator.serviceWorker.register("/sw.js").catch(() => {});
+      void navigator.serviceWorker
+        .register("/sw.js", { updateViaCache: "none" })
+        .then(registration => registration.update())
+        .catch(() => {});
     if (navigator.onLine) void syncQueued();
     return () => {
       window.removeEventListener("online", on);
@@ -1116,40 +1129,16 @@ function FrontlineSalesDashboard() {
 }
 
 function Dashboard({ user }: { user: User }) {
-  const [range, setRange] = useState("month");
+  const [range, setRange] = useState<DashboardRange>("month");
   const [customFrom, setCustomFrom] = useState(dateToday());
   const [customTo, setCustomTo] = useState(dateToday());
   const today = dateToday();
-  const currentMonthEnd = lastDayOfMonth(today);
-  const yesterday = shiftCalendarDate(today, -1);
-  const previousMonthTo = shiftCalendarDate(`${today.slice(0, 7)}-01`, -1);
-  const from =
-    range === "custom"
-      ? customFrom
-      : range === "today"
-        ? today
-        : range === "yesterday"
-          ? yesterday
-          : range === "previousMonth"
-            ? `${previousMonthTo.slice(0, 7)}-01`
-            : range === "month"
-              ? `${today.slice(0, 7)}-01`
-              : range === "30"
-                ? shiftCalendarDate(today, -29)
-                : shiftCalendarDate(today, -6);
-  const to =
-    range === "custom"
-      ? customTo
-      : range === "yesterday"
-        ? yesterday
-        : range === "previousMonth"
-          ? previousMonthTo
-          : range === "month"
-            ? currentMonthEnd
-            : today;
-  const validCustomRange =
-    range !== "custom" ||
-    (Boolean(customFrom && customTo) && customFrom <= customTo);
+  const { from, to, validCustomRange } = dashboardRangeDates(
+    range,
+    today,
+    customFrom,
+    customTo
+  );
   const monthStart = `${today.slice(0, 7)}-01`;
   const summaryAnalytics = trpc.analytics.dashboard.useQuery(
     { from: monthStart, to: today },
@@ -1157,7 +1146,12 @@ function Dashboard({ user }: { user: User }) {
   );
   const analytics = trpc.analytics.dashboard.useQuery(
     { from, to },
-    { enabled: user.role !== "frentista" && validCustomRange, retry: false }
+    {
+      enabled: user.role !== "frentista" && validCustomRange,
+      retry: false,
+      staleTime: 0,
+      refetchOnWindowFocus: "always",
+    }
   );
   const own = trpc.closures.list.useQuery(undefined, {
     enabled: user.role === "frentista",
@@ -1285,7 +1279,7 @@ function Dashboard({ user }: { user: User }) {
               id="dashboard-range"
               className="select-control"
               value={range}
-              onChange={e => setRange(e.target.value)}
+              onChange={e => setRange(e.target.value as DashboardRange)}
             >
               <option value="today">Hoje</option>
               <option value="yesterday">Ontem</option>
@@ -1411,9 +1405,42 @@ function Dashboard({ user }: { user: User }) {
         </div>
         <strong>{metricsUnavailable ? "—" : brl(shortage)}</strong>
         <Link href="/divergencias" className="balance-detail-link">
-          Ver controle de divergências <ArrowRight size={15} aria-hidden="true" />
+          Ver controle de divergências{" "}
+          <ArrowRight size={15} aria-hidden="true" />
         </Link>
       </section>
+      {range !== "month" && range !== "today" && (
+        <section
+          className="selected-period-summary"
+          aria-label={`Resumo do período selecionado: ${periodLabel}`}
+        >
+          <div className="selected-period-heading">
+            <span className="eyebrow">RESUMO DO PERÍODO</span>
+            <strong>{periodLabel}</strong>
+          </div>
+          <div className="selected-period-values">
+            <div>
+              <span>Faturamento</span>
+              <strong>
+                {metricsUnavailable ? "—" : brl(totals?.monthSalesCents ?? 0)}
+              </strong>
+            </div>
+            <div>
+              <span>Litros vendidos</span>
+              <strong>
+                {metricsUnavailable ? "—" : liters(totals?.monthLiters ?? 0)}
+              </strong>
+            </div>
+          </div>
+          <p className="selected-period-note">
+            {metricsUnavailable
+              ? analytics.isLoading
+                ? "Carregando vendas do período…"
+                : "Dados indisponíveis para este período."
+              : "Combina vendas de produtos registradas com fechamentos finalizados."}
+          </p>
+        </section>
+      )}
       <TankStockOverview />
       <div className="dashboard-grid">
         <section className="panel chart-panel">
@@ -1485,7 +1512,7 @@ function Dashboard({ user }: { user: User }) {
             <EmptyPanel
               icon={Activity}
               title="Sem fechamentos no período"
-              detail="Os dados do gráfico aparecerão quando houver fechamentos finalizados."
+              detail="Não há fechamentos finalizados nem vendas de produtos registradas neste período."
             />
           )}
         </section>

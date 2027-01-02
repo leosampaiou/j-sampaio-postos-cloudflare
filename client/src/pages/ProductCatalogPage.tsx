@@ -30,12 +30,17 @@ export default function ProductCatalogPage() {
         <div>
           <span className="eyebrow">CONSULTA RÁPIDA</span>
           <h1>Catálogo e estoque</h1>
-          <p>Confira preço e disponibilidade dos produtos sem iniciar uma venda.</p>
+          <p>
+            Confira preço e disponibilidade dos produtos sem iniciar uma venda.
+          </p>
         </div>
         <Package size={24} aria-hidden="true" />
       </header>
 
-      <section className="frontline-catalog-panel panel" aria-label="Catálogo e estoque de produtos">
+      <section
+        className="frontline-catalog-panel panel"
+        aria-label="Catálogo e estoque de produtos"
+      >
         <div className="product-section-heading">
           <div>
             <span className="eyebrow">PRODUTOS ATIVOS</span>
@@ -53,6 +58,13 @@ export default function ProductCatalogPage() {
             placeholder="Nome, marca, categoria ou código"
           />
         </div>
+        <p className="product-result-count" role="status" aria-live="polite">
+          {catalog.isLoading
+            ? "Carregando produtos…"
+            : catalog.isError
+              ? ""
+              : `${filtered.length.toLocaleString("pt-BR")} ${filtered.length === 1 ? "produto encontrado" : "produtos encontrados"}.`}
+        </p>
 
         {catalog.isLoading ? (
           <div className="product-empty-state">Carregando catálogo…</div>
@@ -62,20 +74,36 @@ export default function ProductCatalogPage() {
             retry={() => catalog.refetch()}
           />
         ) : filtered.length ? (
-          <div className="frontline-catalog-list">
+          <div
+            className="frontline-catalog-list"
+            role="list"
+            aria-label="Produtos encontrados"
+          >
             {filtered.map(product => (
-              <article className="frontline-catalog-item" key={product.id}>
+              <article
+                className="frontline-catalog-item"
+                key={product.id}
+                role="listitem"
+              >
                 <div className="frontline-catalog-copy">
                   <strong>{product.name}</strong>
                   <small>
-                    {[product.brand, product.category, `Cód. ${product.barcode}`]
+                    {[
+                      product.brand,
+                      product.category,
+                      `Cód. ${product.barcode}`,
+                    ]
                       .filter(Boolean)
                       .join(" · ")}
                   </small>
                 </div>
                 <div className="frontline-catalog-stock">
                   <strong>{brl(product.priceCents)}</strong>
-                  <span className={product.stockQuantity === 0 ? "out-of-stock" : ""}>
+                  <span
+                    className={
+                      product.stockQuantity === 0 ? "out-of-stock" : ""
+                    }
+                  >
                     {product.stockQuantity === null
                       ? "Estoque não controlado"
                       : product.stockQuantity === 0

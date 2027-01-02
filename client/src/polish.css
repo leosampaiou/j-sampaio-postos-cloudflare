@@ -1,0 +1,415 @@
+/* Polimento incremental do design system: hierarquia, foco, leitura e responsividade. */
+:root {
+  --polish-focus: #4d79c7;
+  --polish-border: #dfe5ee;
+  --polish-surface-muted: #f7f9fc;
+  --polish-shadow: 0 8px 24px rgb(19 42 75 / 0.06);
+}
+
+.redesign-shell .panel,
+.redesign-shell .stat-card,
+.redesign-shell .table-panel,
+.redesign-shell .settings-panel,
+.redesign-shell .report-summary,
+.redesign-shell .inline-create,
+.redesign-shell .user-create-panel,
+.redesign-shell .stock-section,
+.redesign-shell .discrepancy-chart-panel {
+  border-color: var(--polish-border);
+}
+
+.redesign-shell .page-heading h1,
+.redesign-shell .product-page-header h1 {
+  text-wrap: balance;
+}
+
+.redesign-shell .page-heading p,
+.redesign-shell .product-page-header p,
+.redesign-shell .product-section-heading p {
+  line-height: 1.6;
+}
+
+.redesign-shell .section-title h2,
+.redesign-shell .product-section-heading h2,
+.redesign-shell .salary-receipt-heading h2,
+.redesign-shell .salary-history-heading h2 {
+  text-wrap: balance;
+}
+
+.redesign-shell .field > label,
+.redesign-auth .field > label {
+  font-size: 0.875rem;
+}
+
+.redesign-shell
+  .field
+  input:not([type="checkbox"]):not([type="radio"]):not([type="file"]),
+.redesign-shell .field select,
+.redesign-shell .field textarea,
+.redesign-shell .form-select,
+.redesign-shell .select-control,
+.redesign-auth .field input:not([type="checkbox"]):not([type="radio"]) {
+  min-height: 46px;
+  border-color: var(--polish-border);
+}
+
+.redesign-shell .data-table {
+  font-size: 0.9rem;
+}
+
+.redesign-shell .data-table th {
+  font-size: 0.78125rem;
+  letter-spacing: 0.035em;
+}
+
+.redesign-shell .data-table td {
+  font-size: 0.875rem;
+}
+
+.audit-workspace .data-table th {
+  font-size: 0.8125rem;
+}
+
+.audit-workspace .data-table td {
+  font-size: 0.875rem;
+}
+
+.redesign-shell .table-scroll {
+  scrollbar-color: #aab8cb #f1f4f8;
+  scrollbar-width: thin;
+}
+
+.redesign-shell .table-scroll::-webkit-scrollbar {
+  height: 9px;
+}
+
+.redesign-shell .table-scroll::-webkit-scrollbar-thumb {
+  border: 2px solid #f1f4f8;
+  border-radius: 999px;
+  background: #aab8cb;
+}
+
+.redesign-shell .table-action,
+.redesign-shell .employee-actions-cell button,
+.redesign-shell .salary-history-actions button,
+.redesign-shell .salary-history-actions a {
+  min-height: 40px;
+  padding-inline: 10px;
+  border-radius: 9px;
+}
+
+.redesign-shell :focus-visible,
+.redesign-auth :focus-visible {
+  outline: 3px solid var(--polish-focus);
+  outline-offset: 3px;
+}
+
+.redesign-auth .field input:not([type="checkbox"]):not([type="radio"]) {
+  width: 100%;
+  border-radius: 11px;
+  font-size: 1rem;
+}
+
+.redesign-auth .field small {
+  color: #586980;
+  font-size: 0.8125rem;
+  line-height: 1.5;
+}
+
+.redesign-auth .password-toggle {
+  min-width: 44px;
+  min-height: 44px;
+  border-radius: 9px;
+}
+
+.redesign-auth .auth-security {
+  font-size: 0.8125rem;
+  line-height: 1.5;
+}
+
+.settings-workspace form.settings-form {
+  grid-template-columns: minmax(0, 1.25fr) minmax(300px, 0.75fr) !important;
+}
+
+.settings-workspace .settings-panel {
+  align-self: start;
+  min-width: 0;
+  padding: clamp(18px, 2vw, 26px);
+}
+
+.settings-workspace .settings-panel .form-grid {
+  align-content: start;
+}
+
+.settings-workspace .settings-panel:nth-child(2) .form-grid {
+  grid-template-columns: repeat(2, minmax(0, 1fr)) !important;
+}
+
+.settings-workspace .settings-panel .section-title {
+  padding-bottom: 14px;
+  border-bottom: 1px solid var(--polish-border);
+}
+
+.settings-workspace .settings-panel .section-title small {
+  line-height: 1.5;
+}
+
+.employees-workspace .employee-table,
+.users-workspace .user-table,
+.reports-workspace .report-shift-table {
+  min-width: 0;
+}
+
+.employees-workspace .employee-actions-cell {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+
+.users-workspace .user-table td:last-child {
+  white-space: nowrap;
+}
+
+.product-result-count {
+  min-height: 1.25rem;
+  margin: 0;
+  color: #627188;
+  font-size: 0.8125rem;
+  line-height: 1.5;
+}
+
+.frontline-catalog-list {
+  border-top-color: var(--polish-border);
+}
+
+.sale-flow-card .sale-search-field > small {
+  font-size: 0.8125rem;
+}
+
+.sale-flow-card .sale-order-actions .quantity-control button,
+.sale-flow-card .sale-remove-item {
+  width: 44px;
+  height: 44px;
+}
+
+.sale-flow-card .sale-confirm-button {
+  min-height: 54px !important;
+}
+
+.redesign-shell .connection-chip {
+  line-height: 1.35;
+}
+
+.management-dashboard .balance-highlight.has-shortage {
+  background: #fff8f7;
+  border-color: #f0d2d2;
+  border-left-color: var(--bad);
+}
+
+.management-dashboard .balance-highlight.has-shortage .eyebrow,
+.management-dashboard .balance-highlight.has-shortage > strong {
+  color: #a52c32;
+}
+
+.management-dashboard .balance-highlight.no-shortage {
+  background: #f6fbf7;
+  border-color: #d4e8dc;
+  border-left-color: var(--ok);
+}
+
+.management-dashboard .balance-highlight.no-shortage > strong {
+  color: #17623a;
+}
+
+.management-dashboard .balance-highlight.unavailable {
+  background: #f7f8fa;
+  border-left-color: #9aa7b8;
+}
+
+.management-dashboard .recharts-cartesian-axis-tick-value {
+  font-size: 12px !important;
+}
+
+.management-dashboard .legend-list {
+  font-size: 0.875rem;
+}
+
+.management-dashboard .legend-list strong {
+  font-size: 0.9rem;
+}
+
+@media (min-width: 821px) {
+  .redesign-shell .sidebar-bottom .connection-chip {
+    display: none;
+  }
+}
+
+@media (max-width: 900px) {
+  .settings-workspace form.settings-form {
+    grid-template-columns: minmax(0, 1fr) !important;
+  }
+}
+
+@media (max-width: 620px) {
+  .redesign-shell .page-content {
+    padding-top: 18px;
+  }
+
+  .redesign-shell .page-heading {
+    padding-bottom: 15px;
+  }
+
+  .redesign-shell .section-title {
+    margin-bottom: 13px;
+  }
+
+  .settings-workspace .settings-panel:nth-child(2) .form-grid {
+    grid-template-columns: minmax(0, 1fr) !important;
+  }
+
+  .frontline-catalog-item {
+    gap: 10px;
+    padding-block: 15px;
+  }
+
+  .frontline-catalog-copy strong {
+    line-height: 1.35;
+  }
+
+  .frontline-catalog-stock {
+    max-width: 48%;
+  }
+
+  .frontline-catalog-stock span {
+    line-height: 1.4;
+  }
+
+  .employees-workspace .table-scroll:has(.employee-table),
+  .users-workspace .table-scroll:has(.user-table),
+  .reports-workspace .table-scroll:has(.report-shift-table) {
+    overflow: visible;
+    border: 0;
+    border-radius: 0;
+    background: transparent;
+  }
+
+  .employees-workspace .employee-table,
+  .users-workspace .user-table,
+  .reports-workspace .report-shift-table {
+    display: block;
+    width: 100%;
+    min-width: 0;
+  }
+
+  .employees-workspace .employee-table thead,
+  .users-workspace .user-table thead,
+  .reports-workspace .report-shift-table thead {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    padding: 0;
+    overflow: hidden;
+    clip: rect(0, 0, 0, 0);
+    white-space: nowrap;
+    clip-path: inset(50%);
+    border: 0;
+  }
+
+  .employees-workspace .employee-table tbody,
+  .users-workspace .user-table tbody,
+  .reports-workspace .report-shift-table tbody {
+    display: grid;
+    gap: 11px;
+    padding: 3px;
+  }
+
+  .employees-workspace .employee-table tbody tr,
+  .users-workspace .user-table tbody tr,
+  .reports-workspace .report-shift-table tbody tr {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    padding: 8px 10px;
+    border: 1px solid var(--polish-border);
+    border-radius: 14px;
+    background: #fff;
+    box-shadow: var(--polish-shadow);
+  }
+
+  .employees-workspace .employee-table td,
+  .users-workspace .user-table td,
+  .reports-workspace .report-shift-table td {
+    display: flex;
+    min-width: 0;
+    flex-direction: column;
+    align-items: flex-start;
+    gap: 4px;
+    padding: 9px 7px;
+    border: 0;
+    overflow-wrap: anywhere;
+    font-size: 0.875rem;
+    text-align: left;
+  }
+
+  .employees-workspace .employee-table td::before,
+  .users-workspace .user-table td::before,
+  .reports-workspace .report-shift-table td::before {
+    content: attr(data-label);
+    color: #64748b;
+    font-size: 0.71875rem;
+    font-weight: 700;
+    letter-spacing: 0.025em;
+    line-height: 1.3;
+  }
+
+  .employees-workspace .employee-table td:nth-child(1),
+  .employees-workspace .employee-table td:nth-child(3),
+  .employees-workspace .employee-table .employee-actions-cell,
+  .users-workspace .user-table td:nth-child(1),
+  .employees-workspace .employee-table td[colspan],
+  .users-workspace .user-table td[colspan],
+  .reports-workspace .report-shift-table td[colspan] {
+    grid-column: 1 / -1;
+  }
+
+  .employees-workspace .employee-table .employee-actions-cell {
+    flex-direction: row;
+    align-items: center;
+    border-top: 1px solid #edf0f5;
+  }
+
+  .employees-workspace .employee-table .employee-actions-cell::before {
+    flex: 0 0 100%;
+  }
+
+  .employees-workspace .employee-table .table-action,
+  .users-workspace .user-table .table-action {
+    min-height: 42px;
+    justify-content: center;
+  }
+
+  .reports-workspace .report-shift-table tbody tr {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+
+  .reports-workspace .report-shift-table td:first-child {
+    color: #17365f;
+    font-weight: 750;
+  }
+
+  .sale-flow-card .sale-order-actions .quantity-control button,
+  .sale-flow-card .sale-remove-item {
+    width: 44px;
+    height: 44px;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .redesign-shell *,
+  .redesign-auth *,
+  .sale-flow-card * {
+    scroll-behavior: auto !important;
+    animation-duration: 0.01ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.01ms !important;
+  }
+}

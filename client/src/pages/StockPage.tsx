@@ -994,12 +994,14 @@ export default function StockPage({ user }: { user: User }) {
             <div className="heading-actions">
               <Button
                 variant="outline"
+                aria-label="Exportar posição de estoque em PDF"
                 onClick={() => exportStockSnapshot("pdf")}
               >
                 <Download size={15} /> Posição PDF
               </Button>
               <Button
                 variant="outline"
+                aria-label="Exportar posição de estoque em Excel"
                 onClick={() => exportStockSnapshot("xlsx")}
               >
                 <FileSpreadsheet size={15} /> Posição Excel
@@ -1024,6 +1026,21 @@ export default function StockPage({ user }: { user: User }) {
             <div className="tank-card-grid stock-page-tank-grid">
               {tankRows.map(tank => {
                 const summary = dashboardById.get(tank.id);
+                const healthLabel = summary
+                  ? summary.stockLiters <= Number(tank.minimumStockLiters)
+                    ? "Abaixo do mínimo"
+                    : summary.stockHealth === "confortavel"
+                      ? "Confortável"
+                      : summary.stockHealth === "critico"
+                        ? "Crítico"
+                        : "Atenção"
+                  : dashboard.isLoading
+                    ? "Carregando resumo"
+                    : dashboard.isError
+                      ? "Indisponível"
+                      : tank.active
+                        ? "Sem resumo"
+                        : "Inativo";
                 return (
                   <article
                     className={`panel tank-card health-${summary?.stockHealth ?? "atencao"}`}
@@ -1040,12 +1057,7 @@ export default function StockPage({ user }: { user: User }) {
                       <span
                         className={`tank-health-badge health-${summary?.stockHealth ?? "atencao"}`}
                       >
-                        {summary
-                          ? summary.stockLiters <=
-                            Number(tank.minimumStockLiters)
-                            ? "Abaixo do mínimo"
-                            : summary.stockHealth
-                          : "Sem resumo"}
+                        {healthLabel}
                       </span>
                     </div>
                     {summary ? (
@@ -1058,7 +1070,18 @@ export default function StockPage({ user }: { user: User }) {
                             totais
                           </span>
                         </div>
-                        <div className="tank-progress-track">
+                        <div
+                          className="tank-progress-track"
+                          role="progressbar"
+                          aria-label={`Ocupação do tanque ${tank.name}`}
+                          aria-valuemin={0}
+                          aria-valuemax={100}
+                          aria-valuenow={Math.min(
+                            100,
+                            Math.max(0, Math.round(summary.occupiedPercent))
+                          )}
+                          aria-valuetext={`${summary.occupiedPercent.toLocaleString("pt-BR", { maximumFractionDigits: 1 })}% ocupado`}
+                        >
                           <span
                             className={`tank-progress-value health-${summary.stockHealth}`}
                             style={{
@@ -1656,10 +1679,18 @@ export default function StockPage({ user }: { user: User }) {
               </small>
             </div>
             <div className="heading-actions">
-              <Button variant="outline" onClick={() => exportMovements("pdf")}>
+              <Button
+                variant="outline"
+                aria-label="Exportar movimentações em PDF"
+                onClick={() => exportMovements("pdf")}
+              >
                 <Download size={15} /> PDF
               </Button>
-              <Button variant="outline" onClick={() => exportMovements("xlsx")}>
+              <Button
+                variant="outline"
+                aria-label="Exportar movimentações em Excel"
+                onClick={() => exportMovements("xlsx")}
+              >
                 <FileSpreadsheet size={15} /> Excel
               </Button>
             </div>
@@ -1734,17 +1765,20 @@ export default function StockPage({ user }: { user: User }) {
               tabIndex={0}
             >
               <table className="data-table">
+                <caption className="sr-only">
+                  Movimentações de estoque conforme os filtros selecionados
+                </caption>
                 <thead>
                   <tr>
-                    <th>Data</th>
-                    <th>Tanque / combustível</th>
-                    <th>Tipo</th>
-                    <th>Quantidade</th>
-                    <th>Estoque resultante</th>
-                    <th>Custo de aquisição</th>
-                    <th>Custo/L</th>
-                    <th>Responsável</th>
-                    <th>Documento relacionado</th>
+                    <th scope="col">Data</th>
+                    <th scope="col">Tanque / combustível</th>
+                    <th scope="col">Tipo</th>
+                    <th scope="col">Quantidade</th>
+                    <th scope="col">Estoque resultante</th>
+                    <th scope="col">Custo de aquisição</th>
+                    <th scope="col">Custo/L</th>
+                    <th scope="col">Responsável</th>
+                    <th scope="col">Documento relacionado</th>
                   </tr>
                 </thead>
                 <tbody>
@@ -1828,12 +1862,14 @@ export default function StockPage({ user }: { user: User }) {
             <div className="heading-actions">
               <Button
                 variant="outline"
+                aria-label="Exportar medições físicas em PDF"
                 onClick={() => exportMeasurements("pdf")}
               >
                 <Download size={15} /> PDF
               </Button>
               <Button
                 variant="outline"
+                aria-label="Exportar medições físicas em Excel"
                 onClick={() => exportMeasurements("xlsx")}
               >
                 <FileSpreadsheet size={15} /> Excel
@@ -1852,15 +1888,18 @@ export default function StockPage({ user }: { user: User }) {
               tabIndex={0}
             >
               <table className="data-table">
+                <caption className="sr-only">
+                  Medições físicas registradas
+                </caption>
                 <thead>
                   <tr>
-                    <th>Data</th>
-                    <th>Tanque</th>
-                    <th>Físico</th>
-                    <th>Teórico no momento</th>
-                    <th>Diferença</th>
-                    <th>Responsável</th>
-                    <th>Observações</th>
+                    <th scope="col">Data</th>
+                    <th scope="col">Tanque</th>
+                    <th scope="col">Físico</th>
+                    <th scope="col">Teórico no momento</th>
+                    <th scope="col">Diferença</th>
+                    <th scope="col">Responsável</th>
+                    <th scope="col">Observações</th>
                   </tr>
                 </thead>
                 <tbody>

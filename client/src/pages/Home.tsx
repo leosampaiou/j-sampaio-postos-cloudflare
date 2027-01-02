@@ -509,7 +509,7 @@ export default function Home({
           setMoreOpen(false);
         }}
       >
-        <Icon size={18} />
+        <Icon size={18} aria-hidden="true" />
         <span>{entry.label}</span>
         {active && <span className="active-mark" />}
       </Link>
@@ -641,12 +641,17 @@ export default function Home({
           .map(item => renderNavEntry(item))}
         {visibleNavigationSections.map(renderSection)}
         <div className="sidebar-bottom">
-          <div className={`connection-chip ${online ? "online" : "offline"}`}>
+          <div
+            className={`connection-chip ${online ? "online" : "offline"}`}
+            role="status"
+            aria-live="polite"
+            aria-label="Estado da rede do dispositivo"
+          >
             <span />
-            {online ? "Conectado" : "Sem conexão"}
+            {online ? "Rede disponível" : "Sem conexão"}
             <span className="connection-note">
               {online
-                ? "Dados sincronizados"
+                ? "O navegador detecta uma conexão de rede"
                 : "Rascunhos temporários nesta aba"}
             </span>
           </div>
@@ -710,8 +715,9 @@ export default function Home({
           <div className="topbar-actions">
             <span
               className={`network-status ${online ? "" : "network-offline"}`}
+              aria-label={online ? "Rede disponível" : "Dispositivo sem rede"}
             >
-              <i />
+              <i aria-hidden="true" />
               {online ? "Online" : "Offline"}
             </span>
             <button
@@ -742,7 +748,7 @@ export default function Home({
           </Suspense>
         </div>
       </main>
-      <nav className="mobile-bottom-nav">
+      <nav className="mobile-bottom-nav" aria-label="Navegação móvel principal">
         {mobileNavItems.map(item => {
           const Icon = item.icon;
           const active =
@@ -758,7 +764,7 @@ export default function Home({
               aria-current={active ? "page" : undefined}
               onClick={() => setMoreOpen(false)}
             >
-              <Icon size={19} />
+              <Icon size={19} aria-hidden="true" />
               <span>{item.label}</span>
             </Link>
           );
@@ -771,7 +777,7 @@ export default function Home({
           aria-label={moreOpen ? "Fechar mais opções" : "Abrir mais opções"}
           onClick={() => setMoreOpen(value => !value)}
         >
-          <MoreHorizontal size={19} />
+          <MoreHorizontal size={19} aria-hidden="true" />
           <span>Mais</span>
         </button>
         {moreOpen && (
@@ -797,7 +803,7 @@ export default function Home({
                     }
                     onClick={() => setMoreOpen(false)}
                   >
-                    <Icon size={17} />
+                    <Icon size={17} aria-hidden="true" />
                     {item.label}
                   </Link>
                 );
@@ -1315,6 +1321,19 @@ function Dashboard({ user }: { user: User }) {
           (point.previousMonthSalesCents ?? 0) > 0
       )
     : chart.length > 0;
+  const chartCurrentMonthTotal =
+    monthlyComparisonChart?.reduce(
+      (sum, point) => sum + (point.currentMonthSalesCents ?? 0),
+      0
+    ) ?? chart.reduce((sum, row) => sum + row.salesCents, 0);
+  const chartPreviousMonthTotal =
+    monthlyComparisonChart?.reduce(
+      (sum, point) => sum + (point.previousMonthSalesCents ?? 0),
+      0
+    ) ?? 0;
+  const chartAccessibleSummary = monthlyComparisonChart
+    ? `Faturamento no mês selecionado, ${chartSelectedMonthLabel}: ${brl(chartCurrentMonthTotal)}. Comparativo, ${chartComparisonMonthLabel}: ${brl(chartPreviousMonthTotal)}.`
+    : `Faturamento total no período selecionado: ${brl(chartCurrentMonthTotal)}.`;
   const shortage = totals?.shortageCents ?? 0;
   const periodLabel =
     (
@@ -1349,7 +1368,7 @@ function Dashboard({ user }: { user: User }) {
       <PageHeading
         eyebrow="PAINEL DE OPERAÇÃO"
         title="Visão geral"
-        description="Selecione um período para atualizar os indicadores e gráficos desta Home. O faturamento e os litros do período aparecem primeiro; os dados de hoje ficam logo abaixo."
+        description="Acompanhe o faturamento, os litros vendidos, o andamento dos turnos e as formas de recebimento no período escolhido."
         action={
           <div className="heading-actions">
             <Label htmlFor="dashboard-range" className="sr-only">
@@ -1485,7 +1504,13 @@ function Dashboard({ user }: { user: User }) {
         )}
       </div>
       <section
-        className="balance-highlight"
+        className={`balance-highlight ${
+          metricsUnavailable
+            ? "unavailable"
+            : shortage > 0
+              ? "has-shortage"
+              : "no-shortage"
+        }`}
         aria-label="Faltas registradas nos fechamentos"
       >
         <div className="discrepancy-summary-copy">
@@ -1514,6 +1539,11 @@ function Dashboard({ user }: { user: User }) {
                 : "Vendas registradas no período selecionado"
             }
           />
+          {!chartUnavailable && chartHasData && (
+            <p className="sr-only" role="note">
+              {chartAccessibleSummary}
+            </p>
+          )}
           {chartUnavailable ? (
             <div className="query-data-state" role="status">
               {analytics.isLoading || comparisonAnalytics.isLoading
@@ -1737,9 +1767,13 @@ function Dashboard({ user }: { user: User }) {
                   <small>recebido</small>
                 </div>
               </div>
-              <div className="legend-list">
+              <div
+                className="legend-list"
+                role="list"
+                aria-label="Valores por forma de recebimento"
+              >
                 {pie.map((p, i) => (
-                  <div key={p.name}>
+                  <div key={p.name} role="listitem">
                     <span>
                       <i style={{ background: colors[i % colors.length] }} />
                       {p.name}
@@ -4695,19 +4729,19 @@ function ReportsPage() {
           <div
             className="table-scroll"
             role="region"
-            aria-label="Resumo por turno; deslize horizontalmente para ver todas as colunas"
+            aria-label="Resumo por turno"
             tabIndex={0}
           >
-            <table className="data-table">
+            <table className="data-table report-shift-table">
               <thead>
                 <tr>
-                  <th>Turno</th>
-                  <th>Fechamentos</th>
-                  <th>Vendas</th>
-                  <th>Recebido</th>
-                  <th>Notas recebidas</th>
-                  <th>Sobra</th>
-                  <th>Falta</th>
+                  <th scope="col">Turno</th>
+                  <th scope="col">Fechamentos</th>
+                  <th scope="col">Vendas</th>
+                  <th scope="col">Recebido</th>
+                  <th scope="col">Notas recebidas</th>
+                  <th scope="col">Sobra</th>
+                  <th scope="col">Falta</th>
                 </tr>
               </thead>
               <tbody>
@@ -4715,9 +4749,9 @@ function ReportsPage() {
                   const group = completed.filter(row => row.shift === shift);
                   return (
                     <tr key={shift}>
-                      <td>{shiftLabel(shift)}</td>
-                      <td>{group.length}</td>
-                      <td>
+                      <td data-label="Turno">{shiftLabel(shift)}</td>
+                      <td data-label="Fechamentos">{group.length}</td>
+                      <td data-label="Vendas">
                         {brl(
                           group.reduce(
                             (sum, row) =>
@@ -4728,12 +4762,12 @@ function ReportsPage() {
                           )
                         )}
                       </td>
-                      <td>
+                      <td data-label="Recebido">
                         {brl(
                           group.reduce((sum, row) => sum + row.receivedCents, 0)
                         )}
                       </td>
-                      <td>
+                      <td data-label="Notas recebidas">
                         {brl(
                           group.reduce(
                             (sum, row) => sum + (row.notesReceiptsCents ?? 0),
@@ -4741,14 +4775,14 @@ function ReportsPage() {
                           )
                         )}
                       </td>
-                      <td>
+                      <td data-label="Sobra">
                         {brl(
                           group
                             .filter(row => row.result === "sobra")
                             .reduce((sum, row) => sum + row.differenceCents, 0)
                         )}
                       </td>
-                      <td>
+                      <td data-label="Falta">
                         {brl(
                           Math.abs(
                             group
@@ -5330,44 +5364,52 @@ function EmployeesPage() {
       <div className="panel table-panel">
         <SectionTitle title="Equipe cadastrada" subtitle={countLabel} />
         {query.isLoading ? (
-          <div className="table-loading">Carregando funcionários…</div>
+          <div className="table-loading" role="status">
+            Carregando funcionários…
+          </div>
         ) : query.isError ? (
           <QueryError retry={() => query.refetch()} />
         ) : query.data?.length ? (
           <div
             className="table-scroll"
             role="region"
-            aria-label="Tabela de funcionários; deslize horizontalmente para ver todas as colunas"
+            aria-label="Tabela de funcionários"
             tabIndex={0}
           >
-            <table className="data-table">
+            <table className="data-table employee-table">
               <thead>
                 <tr>
-                  <th>Nome completo</th>
-                  <th>CPF</th>
-                  <th>Endereço</th>
-                  <th>Status</th>
-                  <th>Conta vinculada</th>
-                  <th />
+                  <th scope="col">Nome completo</th>
+                  <th scope="col">CPF</th>
+                  <th scope="col">Endereço</th>
+                  <th scope="col">Status</th>
+                  <th scope="col">Conta vinculada</th>
+                  <th scope="col">Ações</th>
                 </tr>
               </thead>
               <tbody>
                 {query.data.map(employee => (
                   <tr key={employee.id}>
-                    <td className="strong">{employee.fullName}</td>
-                    <td>
+                    <td className="strong" data-label="Nome completo">
+                      {employee.fullName}
+                    </td>
+                    <td data-label="CPF">
                       {employee.cpf ? formatCpf(employee.cpf) : "Não informado"}
                     </td>
-                    <td>{employee.address || "Não informado"}</td>
-                    <td>
+                    <td data-label="Endereço">
+                      {employee.address || "Não informado"}
+                    </td>
+                    <td data-label="Status">
                       <span
                         className={`status-badge ${employee.active ? "success" : "neutral"}`}
                       >
                         {employee.active ? "Ativo" : "Inativo"}
                       </span>
                     </td>
-                    <td>{employee.linkedUserId ? "Sim" : "Não"}</td>
-                    <td className="employee-actions-cell">
+                    <td data-label="Conta vinculada">
+                      {employee.linkedUserId ? "Sim" : "Não"}
+                    </td>
+                    <td className="employee-actions-cell" data-label="Ações">
                       <button
                         className="table-action"
                         onClick={() => {
@@ -5581,9 +5623,9 @@ function UsersPage() {
         title="Usuários e permissões"
         description="Contas individuais e níveis de acesso. Senhas não são exibidas nem recuperadas."
       />
-      {(query.isError || staff.isError) && (
+      {staff.isError && (
         <QueryError
-          message="Não foi possível carregar as contas ou os vínculos de funcionários; a tela não tratará a falha como uma lista vazia."
+          message="Não foi possível carregar os vínculos de funcionários; o cadastro de contas ficará indisponível até a consulta voltar."
           retry={retry}
         />
       )}
@@ -5702,48 +5744,53 @@ function UsersPage() {
           }
         />
         {query.isLoading ? (
-          <div className="table-loading">Carregando contas…</div>
+          <div className="table-loading" role="status">
+            Carregando contas…
+          </div>
         ) : query.isError ? (
           <QueryError retry={retry} />
         ) : query.data?.length ? (
           <div
             className="table-scroll"
             role="region"
-            aria-label="Tabela de usuários; deslize horizontalmente para ver todas as colunas"
+            aria-label="Tabela de usuários"
             tabIndex={0}
           >
-            <table className="data-table">
+            <table className="data-table user-table">
               <thead>
                 <tr>
-                  <th>Nome</th>
-                  <th>Usuário</th>
-                  <th>Perfil</th>
-                  <th>Status</th>
-                  <th>Último acesso</th>
-                  <th />
+                  <th scope="col">Nome</th>
+                  <th scope="col">Usuário</th>
+                  <th scope="col">Perfil</th>
+                  <th scope="col">Status</th>
+                  <th scope="col">Último acesso</th>
+                  <th scope="col">Ações</th>
                 </tr>
               </thead>
               <tbody>
                 {query.data.map(user => (
                   <tr key={user.id}>
-                    <td className="strong">{user.fullName}</td>
-                    <td>{user.username}</td>
-                    <td>{roleLabel(user.role)}</td>
-                    <td>
+                    <td className="strong" data-label="Nome">
+                      {user.fullName}
+                    </td>
+                    <td data-label="Usuário">{user.username}</td>
+                    <td data-label="Perfil">{roleLabel(user.role)}</td>
+                    <td data-label="Status">
                       <span
                         className={`status-badge ${user.active ? "success" : "neutral"}`}
                       >
                         {user.active ? "Ativo" : "Inativo"}
                       </span>
                     </td>
-                    <td>
+                    <td data-label="Último acesso">
                       {user.lastLoginAt
                         ? new Date(user.lastLoginAt).toLocaleString("pt-BR")
                         : "Nunca"}
                     </td>
-                    <td>
+                    <td data-label="Ações">
                       <button
                         className="table-action"
+                        aria-label={`${user.active ? "Desativar" : "Reativar"} conta de ${user.fullName}`}
                         onClick={() =>
                           toggle.mutate({ id: user.id, active: !user.active })
                         }
@@ -5812,7 +5859,13 @@ function SettingsPage() {
           title="Configurações"
           description="Dados empresariais, preços vigentes e tolerância da conferência."
         />
-        <div className="panel table-loading">Carregando configurações…</div>
+        <div
+          className="panel table-loading"
+          role="status"
+          aria-busy="true"
+        >
+          Carregando configurações…
+        </div>
       </div>
     );
   return (
@@ -6018,7 +6071,7 @@ function AuditPage() {
           }
         />
         {query.isLoading ? (
-          <div className="table-loading">Carregando eventos…</div>
+          <div className="table-loading" role="status">Carregando eventos…</div>
         ) : query.isError ? (
           <QueryError retry={() => query.refetch()} />
         ) : query.data?.length ? (
@@ -6031,11 +6084,11 @@ function AuditPage() {
             <table className="data-table">
               <thead>
                 <tr>
-                  <th>Data e hora</th>
-                  <th>Usuário</th>
-                  <th>Ação</th>
-                  <th>Registro</th>
-                  <th>Justificativa / detalhe</th>
+                  <th scope="col">Data e hora</th>
+                  <th scope="col">Usuário</th>
+                  <th scope="col">Ação</th>
+                  <th scope="col">Registro</th>
+                  <th scope="col">Justificativa / detalhe</th>
                 </tr>
               </thead>
               <tbody>

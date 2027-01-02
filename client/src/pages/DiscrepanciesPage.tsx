@@ -612,7 +612,8 @@ export default function DiscrepanciesPage({ user }: { user: User }) {
             <div>
               <h2>Evolução mensal dos valores</h2>
               <small>
-                Valores individuais, sem compensar sobras com faltas
+                Valores individuais, sem compensar sobras com faltas · Verde:
+                sobras; vermelho: faltas
               </small>
             </div>
           </div>
@@ -623,7 +624,16 @@ export default function DiscrepanciesPage({ user }: { user: User }) {
               Carregando evolução mensal…
             </div>
           ) : trendRows.length ? (
-            <div className="chart-wrap">
+            <div
+              className="chart-wrap"
+              role="img"
+              aria-label={`Gráfico de área da evolução mensal dos valores. ${trendRows
+                .map(
+                  row =>
+                    `${row.label}: sobras ${brl(row.surplusCents)}, faltas ${brl(row.shortageCents)}`
+                )
+                .join(". ")}`}
+            >
               <ResponsiveContainer width="100%" height="100%">
                 <AreaChart
                   data={trendRows}
@@ -664,12 +674,12 @@ export default function DiscrepanciesPage({ user }: { user: User }) {
                     dataKey="label"
                     axisLine={false}
                     tickLine={false}
-                    tick={{ fontSize: 9, fill: "#7b8492" }}
+                    tick={{ fontSize: 12, fill: "#596579" }}
                   />
                   <YAxis
                     axisLine={false}
                     tickLine={false}
-                    tick={{ fontSize: 9, fill: "#7b8492" }}
+                    tick={{ fontSize: 12, fill: "#596579" }}
                     tickFormatter={value => `R$${Math.round(value / 100)}`}
                   />
                   <Tooltip formatter={(value: any) => brl(Number(value))} />
@@ -698,7 +708,9 @@ export default function DiscrepanciesPage({ user }: { user: User }) {
           <div className="section-title">
             <div>
               <h2>Frequência das ocorrências</h2>
-              <small>Sobras e faltas por mês</small>
+              <small>
+                Sobras e faltas por mês · Verde: sobras; vermelho: faltas
+              </small>
             </div>
           </div>
           {trend.isError ? (
@@ -708,7 +720,16 @@ export default function DiscrepanciesPage({ user }: { user: User }) {
               Carregando frequência…
             </div>
           ) : trendRows.length ? (
-            <div className="chart-wrap">
+            <div
+              className="chart-wrap"
+              role="img"
+              aria-label={`Gráfico de barras da frequência mensal das ocorrências. ${trendRows
+                .map(
+                  row =>
+                    `${row.label}: ${row.surplusCount} ocorrências de sobra, ${row.shortageCount} ocorrências de falta`
+                )
+                .join(". ")}`}
+            >
               <ResponsiveContainer width="100%" height="100%">
                 <BarChart
                   data={trendRows}
@@ -723,12 +744,12 @@ export default function DiscrepanciesPage({ user }: { user: User }) {
                     dataKey="label"
                     axisLine={false}
                     tickLine={false}
-                    tick={{ fontSize: 9, fill: "#7b8492" }}
+                    tick={{ fontSize: 12, fill: "#596579" }}
                   />
                   <YAxis
                     axisLine={false}
                     tickLine={false}
-                    tick={{ fontSize: 9, fill: "#7b8492" }}
+                    tick={{ fontSize: 12, fill: "#596579" }}
                     allowDecimals={false}
                   />
                   <Tooltip />
@@ -781,17 +802,18 @@ export default function DiscrepanciesPage({ user }: { user: User }) {
             tabIndex={0}
           >
             <table className="data-table">
+              <caption>Ocorrências individuais no filtro atual</caption>
               <thead>
                 <tr>
-                  <th>Data</th>
-                  <th>Turno</th>
-                  <th>Funcionário / alocação</th>
-                  <th>Tipo</th>
-                  <th>Valor atribuído</th>
-                  <th>Status</th>
-                  <th>Justificativa</th>
-                  <th>Conferente</th>
-                  {!isFrontline && <th>Análise</th>}
+                  <th scope="col">Data</th>
+                  <th scope="col">Turno</th>
+                  <th scope="col">Funcionário / alocação</th>
+                  <th scope="col">Tipo</th>
+                  <th scope="col">Valor atribuído</th>
+                  <th scope="col">Status</th>
+                  <th scope="col">Justificativa</th>
+                  <th scope="col">Conferente</th>
+                  {!isFrontline && <th scope="col">Análise</th>}
                 </tr>
               </thead>
               <tbody>
@@ -1081,16 +1103,17 @@ export default function DiscrepanciesPage({ user }: { user: User }) {
                 tabIndex={0}
               >
                 <table className="data-table">
+                  <caption>Análises administrativas de folha no filtro atual</caption>
                   <thead>
                     <tr>
-                      <th>Funcionário</th>
-                      <th>Mês</th>
-                      <th>Ocorrência</th>
-                      <th>Valor identificado</th>
-                      <th>Valor em análise/aprovado</th>
-                      <th>Justificativa</th>
-                      <th>Status</th>
-                      <th>Decisão</th>
+                      <th scope="col">Funcionário</th>
+                      <th scope="col">Mês</th>
+                      <th scope="col">Ocorrência</th>
+                      <th scope="col">Valor identificado</th>
+                      <th scope="col">Valor em análise/aprovado</th>
+                      <th scope="col">Justificativa</th>
+                      <th scope="col">Status</th>
+                      <th scope="col">Decisão</th>
                     </tr>
                   </thead>
                   <tbody>
@@ -1189,19 +1212,20 @@ export default function DiscrepanciesPage({ user }: { user: User }) {
                 tabIndex={0}
               >
                 <table className="data-table">
+                  <caption>Resumo administrativo mensal de divergências</caption>
                   <thead>
                     <tr>
-                      <th>Funcionário</th>
-                      <th>Fechamentos</th>
-                      <th>Conferidos</th>
-                      <th>Sobras</th>
-                      <th>Faltas</th>
-                      <th>Total sobras</th>
-                      <th>Total faltas</th>
-                      <th>Saldo</th>
-                      <th>Pendentes</th>
-                      <th>Justificadas</th>
-                      <th>Ajustes aprovados</th>
+                      <th scope="col">Funcionário</th>
+                      <th scope="col">Fechamentos</th>
+                      <th scope="col">Conferidos</th>
+                      <th scope="col">Sobras</th>
+                      <th scope="col">Faltas</th>
+                      <th scope="col">Total sobras</th>
+                      <th scope="col">Total faltas</th>
+                      <th scope="col">Saldo</th>
+                      <th scope="col">Pendentes</th>
+                      <th scope="col">Justificadas</th>
+                      <th scope="col">Ajustes aprovados</th>
                     </tr>
                   </thead>
                   <tbody>

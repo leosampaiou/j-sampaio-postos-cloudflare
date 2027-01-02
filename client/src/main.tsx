@@ -8,6 +8,7 @@ import "@fontsource-variable/inter";
 import "./index.css";
 import "./redesign.css";
 import "./theme-v2.css";
+import "./polish.css";
 
 const queryClient = new QueryClient({
   defaultOptions: { queries: { staleTime: 15_000, retry: 1 } },
